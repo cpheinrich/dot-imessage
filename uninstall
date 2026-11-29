@@ -1,16 +1,16 @@
 #!/bin/bash
 set -euo pipefail
-state="$HOME/Library/Application Support/Dot Message"
-skill="$HOME/.agents/skills/dot-message"
-cli="$HOME/.local/bin/dot-message"
-[[ ! -e "$state/session" ]] || { echo "Stop the guarded session first. If needed, run dot-message cleanup."; exit 1; }
-if [[ -L "$cli" && $(readlink "$cli") == "$state/bin/dot-message" ]]; then rm "$cli"; fi
-if [[ -f "$skill/.dot-message-managed" && ! -L "$skill" ]]; then
-  rm -f "$skill/SKILL.md" "$skill/.dot-message-managed"
+state="$HOME/Library/Application Support/Dot iMessage"
+skill="$HOME/.agents/skills/dot-imessage"
+cli="$HOME/.local/bin/dot-imessage"
+[[ ! -e "$state/session" ]] || { echo "Stop the guarded session first. If needed, run dot-imessage cleanup."; exit 1; }
+if [[ -L "$cli" && $(readlink "$cli") == "$state/bin/dot-imessage" ]]; then rm "$cli"; fi
+if [[ -f "$skill/.dot-imessage-managed" && ! -L "$skill" ]]; then
+  rm -f "$skill/SKILL.md" "$skill/.dot-imessage-managed"
   rmdir "$skill" 2>/dev/null || true
 fi
-if [[ -f "$state/.dot-message-managed" && ! -L "$state" ]]; then
-  rm -f "$state/bin/dot-message" "$state/bin/client.py" "$state/setup.html" "$state/.dot-message-managed"
+if [[ -f "$state/.dot-imessage-managed" && ! -L "$state" ]]; then
+  rm -f "$state/bin/dot-imessage" "$state/bin/client.py" "$state/setup.html" "$state/.dot-imessage-managed"
   rmdir "$state/bin" "$state" 2>/dev/null || true
 fi
-echo "Removed Dot Message files. BlueBubbles, its settings, and Messages were left intact."
+echo "Removed Dot iMessage files. BlueBubbles, its settings, and Messages were left intact."

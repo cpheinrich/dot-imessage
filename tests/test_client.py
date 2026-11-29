@@ -16,7 +16,7 @@ class Sending(unittest.TestCase):
             if path == "/message/text" and fail:
                 raise TimeoutError()
             return {"status": 200}
-        with patch.object(sys, "argv", ["dot-message", "send", "--to", recipient, "--stdin"]), \
+        with patch.object(sys, "argv", ["dot-imessage", "send", "--to", recipient, "--stdin"]), \
              patch.object(sys, "stdin", io.StringIO(body)), patch.object(sys, "stderr", io.StringIO()), \
              patch.object(sys, "stdout", io.StringIO()), patch.object(client, "password", return_value="test"), \
              patch.object(client, "request", side_effect=request) as api:

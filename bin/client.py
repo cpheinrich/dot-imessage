@@ -15,7 +15,7 @@ import uuid
 BASE = "http://127.0.0.1:1234/api/v1"
 HOME = Path.home()
 CONFIG = HOME / "Library/Application Support/bluebubbles-server/config.db"
-READY = HOME / "Library/Application Support/Dot Message/session/ready"
+READY = HOME / "Library/Application Support/Dot iMessage/session/ready"
 NUMBER = re.compile(r"\+[1-9][0-9]{6,14}\Z")
 
 
@@ -34,7 +34,7 @@ def validate(number, body):
 
 def password():
     if not READY.is_file() or not 0 <= time.time() - READY.stat().st_mtime < 10:
-        raise ValueError("No verified local session. Run 'dot-message start' on your Mac.")
+        raise ValueError("No verified local session. Run 'dot-imessage start' on your Mac.")
     with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
         cfg = dict(db.execute(
             "SELECT name,value FROM config WHERE name IN "
@@ -78,7 +78,7 @@ def main():
                         raise ValueError("Provide your own number with --to.")
                     number = input("Your own iMessage number (e.g. +15555550100): ").strip()
                 ref = uuid.uuid4().hex[:8]
-                text = f"Dot Message self-test. If you can read this in Messages, it worked. Ref {ref}."
+                text = f"Dot iMessage self-test. If you can read this in Messages, it worked. Ref {ref}."
                 print(f"Self-test reference: {ref}", flush=True)
             else:
                 text = sys.stdin.read(4001)
