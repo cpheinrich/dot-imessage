@@ -60,7 +60,7 @@ def request(path, key, payload=None):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(prog="dot-imessage")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
     send = sub.add_parser("send")
