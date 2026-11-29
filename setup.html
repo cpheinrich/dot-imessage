@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up Dot Message</title>
+<style>
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { max-width: 43rem; margin: 3rem auto; padding: 0 1.3rem 2rem; line-height: 1.6; }
+h1 { line-height: 1.12; letter-spacing: -.04em; }
+li { margin: .8rem 0; }
+section { padding: 1rem 1.3rem; border: 1px solid #8888; border-radius: 1rem; }
+code { overflow-wrap: anywhere; }
+</style>
+<main>
+<p>DOT MESSAGE · MAC SETUP</p>
+<h1>Send an iMessage from your own Mac</h1>
+<ol>
+<li><strong>Check your sender.</strong> Open Messages → Settings → iMessage. Sign in to your Apple Account and check “Start new conversations from.”</li>
+<li><strong>Give BlueBubbles access.</strong> Open System Settings → Privacy &amp; Security → Full Disk Access and add or enable BlueBubbles (in Applications). If BlueBubbles is already running, quit it before starting the guarded session. Don’t open it directly from Finder for this setup.</li>
+<li><strong>Start from Terminal.</strong> Return to setup and press Return. Approve the narrowly scoped firewall rule when prompted. In the BlueBubbles wizard, keep <b>LAN URL</b>, port <b>1234</b>, and set a unique password of at least 20 characters. Skip Firebase, the Private API, and startup at login. Allow BlueBubbles to control <b>Messages</b> when macOS asks; if the toggle already exists, check it in Privacy &amp; Security → Automation.</li>
+<li><strong>Try it on yourself.</strong> In a second Terminal tab run <code>"$HOME/.local/bin/dot-message" test</code>. Enter your own iMessage number in international format. Confirm the reference appears in Messages. Don't retry if the result is uncertain.</li>
+<li><strong>Connect your Dot.</strong> In the ChatGPT desktop app, allow your Dot access to this Mac if needed. Start a new local task and ask it to use the Dot Message skill. Keep the guarded Terminal session running; Ctrl-C stops it.</li>
+</ol>
+<section><strong>What Full Disk Access means.</strong> BlueBubbles can read protected files on your Mac, including your Messages database. Dot Message exposes a send command, not message history, and does not open a public endpoint.</section>
+<p><strong>Already use BlueBubbles?</strong> The installer keeps your existing app and preferences. It can reuse the supported version when it is configured locally and not running. It won’t switch off an existing proxy, disconnect clients, or reset your app. If your existing settings aren’t compatible, stop here and keep your current setup.</p>
+</main>

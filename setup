@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+[[ $(uname -s) == Darwin && $EUID != 0 ]] || { echo "Run setup as the signed-in Mac owner."; exit 1; }
+src=$(cd "$(dirname "$0")" && pwd -P)
+state="$HOME/Library/Application Support/Dot Message"
+skill="$HOME/.agents/skills/dot-message"
+bin="$HOME/.local/bin"
+mode="${1:-}"
+[[ "$#" -le 1 && ( -z "$mode" || "$mode" == --install-only ) ]] || { echo "Usage: ./setup [--install-only]"; exit 1; }
+[[ ! -L "$state" && ! -L "$skill" ]] || { echo "Existing symbolic link not touched."; exit 1; }
+for f in "$skill" "$state"; do
+  if [[ -e "$f" && ! -f "$f/.dot-message-managed" ]]; then
+    echo "An existing folder is not managed by this installer: $f"; exit 1
+  fi
+done
+if [[ -e "$bin/dot-message" || -L "$bin/dot-message" ]]; then
+  [[ $(readlink "$bin/dot-message" || true) == "$state/bin/dot-message" ]] ||
+    { echo "Existing dot-message executable not touched: $bin/dot-message"; exit 1; }
+fi
+[[ ! -e "$state/session" ]] || { echo "Stop the current Dot Message session first."; exit 1; }
+"$src/bin/dot-message" app-install
+if ! "$src/bin/dot-message" compatible; then
+  echo "Existing BlueBubbles is not configured for this local-only bridge. It has not been changed."
+  if [[ "$mode" != --install-only ]]; then /usr/bin/open "$src/setup.html"; fi
+  exit 1
+fi
+umask 077
+mkdir -p "$state/bin" "$skill" "$bin"
+touch "$state/.dot-message-managed" "$skill/.dot-message-managed"
+install -m 700 "$src/bin/dot-message" "$state/bin/dot-message"
+install -m 600 "$src/bin/client.py" "$state/bin/client.py"
+install -m 600 "$src/skill/SKILL.md" "$skill/SKILL.md"
+install -m 600 "$src/setup.html" "$state/setup.html"
+if [[ ! -L "$bin/dot-message" ]]; then ln -s "$state/bin/dot-message" "$bin/dot-message"; fi
+echo "Installed the local skill and command. Open a new ChatGPT Work/Codex task on this Mac after setup."
+echo "Setup guide: $state/setup.html"
+if [[ "$mode" != --install-only ]]; then
+  /usr/bin/open "$state/setup.html"
+  if [[ -t 0 ]]; then
+    printf 'When ready, press Return to start the guarded bridge, or Ctrl-C to stop setup: '
+    IFS= read -r ignored
+    exec "$bin/dot-message" start
+  fi
+fi

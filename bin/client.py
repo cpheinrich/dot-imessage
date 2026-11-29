@@ -1,0 +1,111 @@
+"""Local-only BlueBubbles client. Never list chats or retry sends."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BASE = "http://127.0.0.1:1234/api/v1"
+HOME = Path.home()
+CONFIG = HOME / "Library/Application Support/bluebubbles-server/config.db"
+READY = HOME / "Library/Application Support/Dot Message/session/ready"
+NUMBER = re.compile(r"\+[1-9][0-9]{6,14}\Z")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def validate(number, body):
+    if not NUMBER.fullmatch(number):
+        raise ValueError("Use an explicit international phone number, e.g. +15555550100.")
+    if not body.strip() or len(body) > 4000:
+        raise ValueError("Message must contain 1–4,000 characters.")
+    return "iMessage;-;" + number
+
+
+def password():
+    if not READY.is_file() or not 0 <= time.time() - READY.stat().st_mtime < 10:
+        raise ValueError("No verified local session. Run 'dot-message start' on your Mac.")
+    with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
+        cfg = dict(db.execute(
+            "SELECT name,value FROM config WHERE name IN "
+            "('password','proxy_service','socket_port','tutorial_is_done')"
+        ))
+    if any(cfg.get(k) != v for k, v in {
+        "proxy_service": "lan-url", "socket_port": "1234", "tutorial_is_done": "1"
+    }.items()) or len(cfg.get("password", "")) < 20:
+        raise ValueError("Finish the local-only BlueBubbles wizard and set a unique password of 20+ characters.")
+    return cfg["password"]
+
+
+def request(path, key, payload=None):
+    url = BASE + path + "?" + urllib.parse.urlencode({"guid": key})
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(req, timeout=25 if data else 4) as result:
+        body = json.load(result)
+        if body.get("status") != 200:
+            raise ValueError("BlueBubbles did not return success.")
+        return body
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor")
+    send = sub.add_parser("send")
+    send.add_argument("--to", required=True)
+    send.add_argument("--stdin", action="store_true", required=True, help="Read the exact message body from stdin")
+    test = sub.add_parser("test")
+    test.add_argument("--to", help="Your own iMessage number in international format")
+    a = parser.parse_args()
+    try:
+        if a.cmd != "doctor":
+            number = a.to
+            if a.cmd == "test":
+                if not number:
+                    if not sys.stdin.isatty():
+                        raise ValueError("Provide your own number with --to.")
+                    number = input("Your own iMessage number (e.g. +15555550100): ").strip()
+                ref = uuid.uuid4().hex[:8]
+                text = f"Dot Message self-test. If you can read this in Messages, it worked. Ref {ref}."
+                print(f"Self-test reference: {ref}", flush=True)
+            else:
+                text = sys.stdin.read(4001)
+            guid = validate(number, text)
+        key = password()
+        request("/ping", key)
+    except (ValueError, OSError, sqlite3.Error) as e:
+        # Never print URL or response data, which could expose credentials.
+        print(str(e) if isinstance(e, ValueError) else
+              "The local API is unavailable. Check the guarded terminal and BlueBubbles setup.", file=sys.stderr)
+        return 1
+    if a.cmd == "doctor":
+        print("Authenticated loopback API reachable; no message sent.")
+        return 0
+
+    # Exactly one POST. A timeout or API error can still produce an outgoing message.
+    try:
+        request("/message/text", key, {
+            "chatGuid": guid, "message": text, "tempGuid": "temp-" + str(uuid.uuid4()),
+            "method": "apple-script",
+        })
+    except (ValueError, OSError):
+        print("Send outcome uncertain. Check the exact conversation in Messages; do not retry automatically.", file=sys.stderr)
+        return 2
+    print("BlueBubbles accepted the send. Check Messages for delivery.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
