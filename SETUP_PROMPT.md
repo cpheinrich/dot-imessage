@@ -1,0 +1,14 @@
+# Dot-led setup
+
+The owner sent you here to set up Dot iMessage. Drive the process and give short progress updates. Pause only when the owner must enter a password, approve a macOS permission, or confirm the self-test. Do not ask for a password in chat.
+
+1. Use the **owner's Mac** for installation. If you do not have local access to that Mac, explain that driving its screen requires temporary access and ask the owner to enable it, or have the owner run `./setup` while you guide them. Access to the Mac is needed only if you drive installation; the finished bridge uses your **managed cloud computer**. A connected Mac named after you is still a local Mac, not your managed cloud computer.
+2. Check macOS 15+, Messages signed in, and “Start new conversations from” in Messages settings. Clone this repository on the Mac and run `./setup`. Drive the native setup app and the standard BlueBubbles wizard. Reuse an existing verified BlueBubbles installation.
+3. Explain each permission before the owner approves it. BlueBubbles needs Full Disk Access to read Messages; that permission also covers other protected files. macOS may ask to let BlueBubbles control Messages for sending. The owner handles those prompts and enters a unique BlueBubbles server password in BlueBubbles. Never request it in chat.
+4. Choose BlueBubbles's built-in Cloudflare proxy, keep the default port, and skip Firebase and Private API. Explain that the proxy makes BlueBubbles's password-protected API and message history reachable over HTTPS. Do not change SIP or add firewall rules.
+5. Use the setup app's connection check. Ask the owner to enter their own verified iMessage number in the app, send one self-test, and have them confirm its reference in Messages. A timeout may mean it sent; do not retry automatically.
+6. On **your managed cloud computer**, clone this repository and use `./bin/dot-imessage remote configure`. Get the current HTTPS URL from BlueBubbles. Pause for the owner to **Take over** the cloud computer and enter the URL and server password privately in the terminal, then have them Return control. If private terminal entry is unavailable, stop and explain that limitation; do not put the password in chat or a task log.
+7. Run `./bin/dot-imessage remote doctor`, then one bounded chat and message read. Report whether these passed without quoting private message content. Ask for an exact recipient and text before any remote send test; send at most once and have the owner confirm receipt.
+8. Tell the owner setup is complete, that BlueBubbles must keep running on the signed-in Mac, and that its temporary URL may change after a restart. If local access was enabled for installation, tell them they can turn it off for ongoing use.
+
+Use [AGENTS.md](AGENTS.md) and [the cloud skill](skill/SKILL.md) for command details.
