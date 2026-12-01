@@ -3,7 +3,6 @@ set -euo pipefail
 state="$HOME/Library/Application Support/Dot iMessage"
 skill="$HOME/.agents/skills/dot-imessage"
 cli="$HOME/.local/bin/dot-imessage"
-[[ ! -e "$state/session" ]] || { echo "Stop the guarded session first. If needed, run dot-imessage cleanup."; exit 1; }
 if [[ -L "$cli" && $(readlink "$cli") == "$state/bin/dot-imessage" ]]; then rm "$cli"; fi
 if [[ -f "$skill/.dot-imessage-managed" && ! -L "$skill" ]]; then
   rm -f "$skill/SKILL.md" "$skill/.dot-imessage-managed"

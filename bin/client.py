@@ -1,12 +1,12 @@
-"""Local-only BlueBubbles client. Never list chats or retry sends."""
+"""Local BlueBubbles client. Never list chats or retry sends."""
 import argparse
 import json
 import os
 from pathlib import Path
 import re
 import sqlite3
+import subprocess
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,7 +15,7 @@ import uuid
 BASE = "http://127.0.0.1:1234/api/v1"
 HOME = Path.home()
 CONFIG = HOME / "Library/Application Support/bluebubbles-server/config.db"
-READY = HOME / "Library/Application Support/Dot iMessage/session/ready"
+BLUEBUBBLES = "/Applications/BlueBubbles.app/Contents/MacOS/BlueBubbles"
 NUMBER = re.compile(r"\+[1-9][0-9]{6,14}\Z")
 
 
@@ -33,17 +33,28 @@ def validate(number, body):
 
 
 def password():
-    if not READY.is_file() or not 0 <= time.time() - READY.stat().st_mtime < 10:
-        raise ValueError("No verified local session. Run 'dot-imessage start' on your Mac.")
+    listener = subprocess.run(
+        ["/usr/sbin/lsof", "-tiTCP:1234", "-sTCP:LISTEN"],
+        capture_output=True, text=True, check=False,
+    )
+    pids = set(listener.stdout.split())
+    if len(pids) != 1:
+        raise ValueError("Open BlueBubbles on this Mac and finish its setup first.")
+    process = subprocess.run(
+        ["/bin/ps", "-p", next(iter(pids)), "-o", "comm="],
+        capture_output=True, text=True, check=False,
+    )
+    if process.stdout.strip() != BLUEBUBBLES:
+        raise ValueError("Port 1234 is not served by the installed BlueBubbles app.")
     with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
         cfg = dict(db.execute(
             "SELECT name,value FROM config WHERE name IN "
-            "('password','proxy_service','socket_port','tutorial_is_done')"
+            "('password','socket_port','tutorial_is_done')"
         ))
     if any(cfg.get(k) != v for k, v in {
-        "proxy_service": "lan-url", "socket_port": "1234", "tutorial_is_done": "1"
+        "socket_port": "1234", "tutorial_is_done": "1"
     }.items()) or len(cfg.get("password", "")) < 20:
-        raise ValueError("Finish the local-only BlueBubbles wizard and set a unique password of 20+ characters.")
+        raise ValueError("Finish BlueBubbles setup on port 1234 with a unique password of 20+ characters.")
     return cfg["password"]
 
 
@@ -88,7 +99,7 @@ def main():
     except (ValueError, OSError, sqlite3.Error) as e:
         # Never print URL or response data, which could expose credentials.
         print(str(e) if isinstance(e, ValueError) else
-              "The local API is unavailable. Check the guarded terminal and BlueBubbles setup.", file=sys.stderr)
+              "The local API is unavailable. Check that BlueBubbles is open and configured.", file=sys.stderr)
         return 1
     if a.cmd == "doctor":
         print("Authenticated loopback API reachable; no message sent.")

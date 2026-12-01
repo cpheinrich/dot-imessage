@@ -1,3 +1,0 @@
-#!/bin/sh
-# sudo consumes this answer directly. The setup app never receives or stores it.
-/usr/bin/osascript -e 'text returned of (display dialog "Authorize Dot iMessage’s temporary local firewall guard with your macOS password." default answer "" with hidden answer buttons {"Cancel", "Authorize"} default button "Authorize")'

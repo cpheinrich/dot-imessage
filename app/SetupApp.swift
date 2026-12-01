@@ -5,13 +5,10 @@ final class SetupModel: ObservableObject {
     @Published var step = 0
     @Published var busy = false
     @Published var status = ""
-    @Published var bridgeReady = false
     @Published var ownNumber = ""
     @Published var testResult = ""
     @Published var testAccepted = false
 
-    private var bridge: Process?
-    private var readyTimer: Timer?
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
     init() {
@@ -28,10 +25,6 @@ final class SetupModel: ObservableObject {
 
     private var command: URL {
         home.appendingPathComponent(".local/bin/dot-imessage")
-    }
-
-    private var readyFile: URL {
-        home.appendingPathComponent("Library/Application Support/Dot iMessage/session/ready")
     }
 
     func openMessages() {
@@ -54,9 +47,7 @@ final class SetupModel: ObservableObject {
     }
 
     func showBlueBubbles() {
-        NSWorkspace.shared.runningApplications
-            .first(where: { $0.bundleIdentifier == "com.BlueBubbles.BlueBubbles-Server" })?
-            .activate()
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/BlueBubbles.app"))
     }
 
     func confirmedSelfTest() {
@@ -87,70 +78,12 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    func startBridge() {
-        guard bridge == nil else { return }
-        let process = Process()
-        process.executableURL = command
-        process.arguments = ["start"]
-        var environment = ProcessInfo.processInfo.environment
-        environment["DOT_IMESSAGE_SETUP_APP"] = "1"
-        environment["SUDO_ASKPASS"] = Bundle.main.resourceURL!
-            .appendingPathComponent("askpass").path
-        process.environment = environment
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-        process.terminationHandler = { [weak self] finished in
-            let text = String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.readyTimer?.invalidate()
-                self.readyTimer = nil
-                self.bridge = nil
-                self.bridgeReady = false
-                self.busy = false
-                self.status = text.isEmpty ? "The bridge stopped (status \(finished.terminationStatus))." : text
-            }
-        }
-        do {
-            try process.run()
-            bridge = process
-            busy = true
-            status = "Authorizing the temporary firewall guard. Keep this app open."
-            readyTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-                DispatchQueue.main.async { self?.checkReady() }
-            }
-        } catch {
-            status = "Could not start the bridge: \(error.localizedDescription)"
-        }
-    }
-
-    private func checkReady() {
-        guard bridge?.isRunning == true else { return }
-        if NSWorkspace.shared.runningApplications.contains(where: {
-            $0.bundleIdentifier == "com.BlueBubbles.BlueBubbles-Server"
-        }) {
-            status = "BlueBubbles is open. Finish its local-only setup and approve Messages Automation."
-        }
-        guard let date = try? readyFile.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-              abs(date.timeIntervalSinceNow) < 10 else { return }
-        bridgeReady = true
-        busy = false
-        status = "Guarded local bridge is ready. Keep this app open while Dot sends."
-        if step < 4 { step = 4 }
-        readyTimer?.invalidate()
-        readyTimer = nil
-    }
-
-    func stopBridge() {
-        bridge?.interrupt()
-    }
-
-    func doctor() {
+    func doctor(advance: Bool = false) {
         busy = true
         run(command, ["doctor"]) { [weak self] code, output in
             self?.busy = false
             self?.status = output.isEmpty ? "Doctor finished with status \(code)." : output
+            if advance && code == 0 { self?.step = 4 }
         }
     }
 
@@ -231,7 +164,7 @@ struct SetupView: View {
                     stepLabel(0, "Install")
                     stepLabel(1, "Messages")
                     stepLabel(2, "Full Disk Access")
-                    stepLabel(3, "Start bridge")
+                    stepLabel(3, "BlueBubbles")
                     stepLabel(4, "Send a self-test")
                     stepLabel(5, "Use with Dot")
                 }
@@ -253,21 +186,12 @@ struct SetupView: View {
                 }
             }
             Spacer(minLength: 0)
-            HStack {
-                if model.step > 0 {
-                    Button("Back") { model.step -= 1 }
-                }
-                Spacer()
-                if model.bridgeReady {
-                    Label("Local bridge running", systemImage: "checkmark.shield.fill")
-                        .foregroundStyle(.green)
-                    Button("Stop bridge") { model.stopBridge() }
-                }
+            if model.step > 0 {
+                Button("Back") { model.step -= 1 }
             }
         }
         .padding(26)
         .frame(minWidth: 760, minHeight: 530)
-        .onDisappear { model.stopBridge() }
     }
 
     private func stepLabel(_ index: Int, _ name: String) -> some View {
@@ -308,33 +232,29 @@ struct SetupView: View {
             }
             Button("I enabled BlueBubbles — Continue") { model.step = 3 }
         case 3:
-            Text("Start the guarded local bridge")
+            Text("Finish setup in BlueBubbles")
                 .font(.title3)
-            Text("macOS will ask for your administrator password to install a temporary firewall rule blocking nonlocal connections to port 1234. Enter it in the macOS dialog. BlueBubbles will then open its own setup window.")
-            Text("In BlueBubbles, select LAN URL and port 1234. Set a unique password of at least 20 characters. Skip Firebase, Private API, and start at login. Approve Automation → Messages when macOS asks.")
+            Text("Open BlueBubbles and complete its wizard. Select LAN URL and port 1234. Set a unique password of at least 20 characters. Skip optional Firebase and Private API setup. Allow Messages Automation when macOS asks.")
+            Text("LAN URL can make the server reachable to other devices on your local network; its password protects access.")
+                .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Button("Start bridge") { model.startBridge() }
+                    Button("Open BlueBubbles") { model.showBlueBubbles() }
+                    Button("Check connection — Continue") { model.doctor(advance: true) }
                         .disabled(model.busy)
-                    Button("Show BlueBubbles") { model.showBlueBubbles() }
                 }
-                HStack {
-                    Button("Open Full Disk Access") { model.openFullDiskAccess() }
-                    Button("Open Automation settings") { model.openAutomation() }
-                }
+                Button("Open Automation settings") { model.openAutomation() }
             }
-            Text("If BlueBubbles closes, check Full Disk Access and start again. Keep this setup app open while using the bridge.")
-                .foregroundStyle(.secondary)
         case 4:
             Text("Verify an iMessage to yourself")
                 .font(.title3)
-            Text("First check that the guarded local API is reachable. Then send one self-test to your own iMessage number. API acceptance is not proof of delivery; check the reference in Messages. A timeout is ambiguous, so do not retry automatically.")
+            Text("Send one self-test to your own iMessage number. API acceptance is not proof of delivery; check the reference in Messages. A timeout is ambiguous, so do not retry automatically.")
             Button("Check local API") { model.doctor() }
-                .disabled(model.busy || !model.bridgeReady)
+                .disabled(model.busy)
             TextField("Your iMessage number, e.g. +15555550100", text: $model.ownNumber)
                 .textFieldStyle(.roundedBorder)
             Button("Send one self-test") { model.sendSelfTest() }
-                .disabled(model.busy || !model.bridgeReady)
+                .disabled(model.busy)
             if !model.testResult.isEmpty {
                 Text(model.testResult).textSelection(.enabled)
             }
@@ -343,7 +263,7 @@ struct SetupView: View {
         default:
             Text("Use Dot iMessage")
                 .font(.title3)
-            Text("In ChatGPT Desktop, allow Dot to use this Mac. Start a new local task and ask it to use the Dot iMessage skill to send an exact message to a verified number. Keep this app and your signed-in Mac session running.")
+            Text("In ChatGPT Desktop, allow Dot to use this Mac. Start a new local task and ask it to use the Dot iMessage skill to send an exact message to a verified number. Keep BlueBubbles and your signed-in Mac session running.")
             Text("If the skill is not discovered, point Dot at ~/.agents/skills/dot-imessage/SKILL.md.")
                 .foregroundStyle(.secondary)
         }
@@ -382,9 +302,6 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         true
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        model.stopBridge()
-    }
 }
 
 @main enum DotIMessageSetupApp {

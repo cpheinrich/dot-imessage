@@ -11,6 +11,17 @@ spec.loader.exec_module(client)
 
 
 class Sending(unittest.TestCase):
+    def test_refuses_unrelated_listener_before_reading_password(self):
+        class Result:
+            def __init__(self, stdout):
+                self.stdout = stdout
+
+        with patch.object(client.subprocess, "run", side_effect=[Result("123\n"), Result("/usr/bin/python3\n")]), \
+             patch.object(client.sqlite3, "connect") as database:
+            with self.assertRaisesRegex(ValueError, "not served by"):
+                client.password()
+            database.assert_not_called()
+
     def run_send(self, recipient="+15555550100", body="hello\nworld", fail=False):
         def request(path, key, payload=None):
             if path == "/message/text" and fail:

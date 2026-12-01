@@ -1,16 +1,12 @@
 #!/bin/bash
-# User-level installer and session controller. Never run this script as root.
+# User-level BlueBubbles installer and local send command. Never run as root.
 set -euo pipefail
 app=/Applications/BlueBubbles.app
 exe=$app/Contents/MacOS/BlueBubbles
-data="$HOME/Library/Application Support/bluebubbles-server"
-state="$HOME/Library/Application Support/Dot iMessage"
-skill="$HOME/.agents/skills/dot-imessage"
 version=1.9.12
 entry="$0"
 if [[ -L "$entry" ]]; then entry=$(/usr/bin/readlink "$entry"); fi
 selfdir=$(cd "$(dirname "$entry")" && pwd -P)
-port=1234
 log() { printf '%s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }
 need_mac() {
@@ -50,139 +46,6 @@ install_app() (
   app_ok || die "Unable to install BlueBubbles into /Applications."
   log "Installed BlueBubbles $version. It has not been started."
 )
-config() { /usr/bin/sqlite3 -readonly "$data/config.db" "$1"; }
-old_config_compatible() {
-  [[ ! -e "$data/config.db" ]] && return 0
-  local ok
-  ok=$(config "
-    SELECT
-      coalesce((SELECT value FROM config WHERE name='proxy_service'),'')='lan-url'
-      AND coalesce((SELECT value FROM config WHERE name='socket_port'),'')='1234'
-      AND coalesce((SELECT value FROM config WHERE name='enable_private_api'),'0')='0'
-      AND coalesce((SELECT value FROM config WHERE name='auto_start'),'0')='0'
-      AND coalesce((SELECT value FROM config WHERE name='auto_start_method'),'unset') IN ('','unset','none')
-      AND NOT EXISTS(SELECT 1 FROM webhook)
-      AND NOT EXISTS(SELECT 1 FROM device)
-      AND NOT EXISTS(SELECT 1 FROM scheduled_message WHERE status='pending')
-    ;") || return 1
-  [[ "$ok" == 1 && ! -f "$data/FCM/firebase-adminsdk.json" ]]
-}
-wizard_complete() {
-  [[ -f "$data/config.db" ]] || return 1
-  [[ $(config "SELECT coalesce((SELECT value FROM config WHERE name='tutorial_is_done'),'0')='1'
-    AND length(coalesce((SELECT value FROM config WHERE name='password'),''))>=20;") == 1 ]]
-}
-listener() { /usr/sbin/lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | /usr/bin/sort -u || true; }
-app_running() { /bin/ps -axo comm= | /usr/bin/grep -Fxq "$exe"; }
-start() (
-  app_ok || die "Run setup first to verify BlueBubbles."
-  [[ -t 0 || ${DOT_IMESSAGE_SETUP_APP:-} == 1 ]] ||
-    die "Start a guarded session from Terminal or the setup app on the Mac as the owner."
-  [[ $(/usr/bin/stat -f '%Su' /dev/console) == "$(/usr/bin/id -un)" ]] ||
-    die "Sign into your normal macOS desktop first."
-  [[ -z $(listener) ]] && ! app_running || die "Quit the existing BlueBubbles process first. An active installation was not changed."
-  old_config_compatible || die "Existing BlueBubbles settings are not compatible with the local-only session. Nothing was changed. See the setup guide."
-  local name="com.apple/dot-imessage-$$" token='' pid='' lock="$state/session" saved=0 persist=true
-  [[ ! -e "$data/config.db" ]] || persist=false
-  /bin/mkdir -p "$state"
-  /bin/mkdir -m 700 "$lock" || die "Another guarded session exists, or its marker needs cleanup. Run doctor."
-  cleanup() {
-    /bin/rm -f "$lock/ready"
-    if [[ -n "$pid" ]]; then
-      /bin/kill "$pid" 2>/dev/null || true
-      local i
-      for i in {1..20}; do
-        /bin/kill -0 "$pid" 2>/dev/null || break
-        /bin/sleep 0.25
-      done
-      if /bin/kill -0 "$pid" 2>/dev/null; then /bin/kill -KILL "$pid" 2>/dev/null || true; fi
-      wait "$pid" 2>/dev/null || true
-    fi
-    if [[ -n $(listener) ]] || app_running; then
-      log "BlueBubbles is still running. The firewall guard was left in place."
-      return
-    fi
-    if (( saved )); then
-      if ! /usr/bin/sudo -n /sbin/pfctl -a "$name" -F rules >/dev/null 2>&1 ||
-         { [[ -n "$token" ]] && ! /usr/bin/sudo -n /sbin/pfctl -X "$token" >/dev/null 2>&1; }; then
-        log "Firewall cleanup needs the owner. Run: dot-imessage cleanup"
-        return
-      fi
-    fi
-    /bin/rm -f "$lock/pf"
-    /bin/rmdir "$lock"
-  }
-  trap cleanup EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM HUP
-  log "The next prompt authorizes only a temporary firewall rule for incoming TCP port $port."
-  local needs_sudo_refresh=0
-  if ! /usr/bin/sudo -n /sbin/pfctl -s info >/dev/null 2>&1; then
-    if [[ ${DOT_IMESSAGE_SETUP_APP:-} == 1 ]]; then
-      [[ -x ${SUDO_ASKPASS:-} ]] || die "The setup app cannot show the macOS authorization prompt."
-      /usr/bin/sudo -A -v
-    else
-      /usr/bin/sudo -v
-    fi
-    needs_sudo_refresh=1
-  fi
-  /usr/bin/sudo -n /sbin/pfctl -sr 2>/dev/null | grep -Fx 'anchor "com.apple/*" all' >/dev/null ||
-    die "Your PF configuration is nonstandard; BlueBubbles was not started."
-  # Reject additional top-level filter rules that could bypass this anchor.
-  local top
-  top=$(/usr/bin/sudo -n /sbin/pfctl -sr 2>/dev/null)
-  [[ $(printf '%s\n' "$top" | /usr/bin/grep -vcE '^(scrub-anchor "com.apple/\*" |anchor "com.apple/\*" all$)') == 0 ]] ||
-    die "Custom PF filter rules detected; BlueBubbles was not started."
-  local rule="block drop in quick on ! lo0 proto tcp from any to any port = $port"
-  printf '%s\n' "$rule" | /usr/bin/sudo -n /sbin/pfctl -a "$name" -n -f - >/dev/null
-  printf '%s\n' "$rule" | /usr/bin/sudo -n /sbin/pfctl -a "$name" -f - >/dev/null
-  saved=1
-  printf '%s\n' "$name" > "$lock/pf"
-  token=$(/usr/bin/sudo -n /sbin/pfctl -E 2>&1 | /usr/bin/awk '/Token/{print $NF}')
-  [[ "$token" =~ ^[0-9]+$ ]] || die "PF did not return an enable token. Stopping."
-  printf '%s\n' "$token" >> "$lock/pf"
-  guarded() {
-    /usr/bin/sudo -n /sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q '^Status: Enabled' &&
-      /usr/bin/sudo -n /sbin/pfctl -a "$name" -sr 2>/dev/null | /usr/bin/grep -Fxq "$rule"
-  }
-  guarded || die "Could not verify the firewall guard. BlueBubbles was not started."
-  [[ -z $(listener) ]] && ! app_running || die "BlueBubbles started independently; stopping."
-  "$exe" --persist-config "$persist" --proxy-service lan-url --socket-port 1234 \
-    --enable-private-api false --auto-start false --check-for-updates false --auto-install-updates false \
-    </dev/null >/dev/null 2>&1 &
-  pid=$!
-  log "BlueBubbles is starting. Complete the guided permissions and local-only choices in its window."
-  log "Keep this Terminal open. Ctrl-C stops the bridge. Run 'dot-imessage test' in another tab."
-  while /bin/kill -0 "$pid" 2>/dev/null; do
-    # Keep the Terminal's existing sudo authorization alive for this session only.
-    (( ! needs_sudo_refresh )) || /usr/bin/sudo -n -v || die "Admin authorization expired; stopping the bridge."
-    guarded || die "The firewall guard is no longer verifiable; stopping the bridge."
-    local active
-    active=$(listener)
-    if [[ "$active" == "$pid" ]] && old_config_compatible && wizard_complete; then
-      printf '%s\n' "$pid" > "$lock/ready"
-    else
-      /bin/rm -f "$lock/ready"
-      [[ -z "$active" || "$active" == "$pid" ]] || die "Unexpected process on local port $port."
-      [[ -z "$active" ]] || old_config_compatible || die "BlueBubbles settings are no longer local-only; stopping."
-    fi
-    /bin/sleep 3
-  done
-  die "BlueBubbles exited before the bridge was ready. Check its Full Disk Access in System Settings, then try again."
-)
-cleanup_stale() {
-  [[ -z $(listener) ]] && ! app_running || die "Stop BlueBubbles first. No firewall rule was changed."
-  local file="$state/session/pf" name token
-  [[ -f "$file" ]] || die "No retained firewall guard found."
-  name=$(/usr/bin/sed -n '1p' "$file")
-  token=$(/usr/bin/sed -n '2p' "$file")
-  [[ "$name" =~ ^com[.]apple/dot-imessage-[0-9]+$ && "$token" =~ ^[0-9]+$ ]] ||
-    die "Guard state is incomplete. Do not remove unrelated PF rules."
-  /usr/bin/sudo /sbin/pfctl -a "$name" -F rules
-  /usr/bin/sudo -n /sbin/pfctl -X "$token"
-  /bin/rm -f "$state/session/ready" "$file"
-  /bin/rmdir "$state/session"
-}
 python() {
   local executable
   for executable in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
@@ -192,9 +55,6 @@ python() {
 }
 case "${1:-help}" in
   app-install) need_mac; install_app ;;
-  compatible) need_mac; old_config_compatible ;;
-  start) need_mac; start ;;
-  cleanup) need_mac; cleanup_stale ;;
   doctor|send|test) need_mac; python "$selfdir/client.py" "$@" ;;
-  *) log "Usage: dot-imessage {doctor|start|test|send|cleanup}" ;;
+  *) log "Usage: dot-imessage {doctor|test|send}" ;;
 esac

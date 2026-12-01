@@ -25,14 +25,9 @@ if [[ -e "$bin/dot-imessage" || -L "$bin/dot-imessage" ]]; then
   [[ $(readlink "$bin/dot-imessage" || true) == "$state/bin/dot-imessage" ]] ||
     { echo "Existing dot-imessage executable not touched: $bin/dot-imessage"; exit 1; }
 fi
-[[ ! -e "$state/session" && ! -L "$state/session" ]] || { echo "Stop the current Dot iMessage session first."; exit 1; }
 [[ ! -e "$legacy_state/session" && ! -L "$legacy_state/session" ]] ||
   { echo "Stop the old Dot Message session first (or use its dot-message cleanup command)."; exit 1; }
 "$src/bin/dot-imessage" app-install
-if ! "$src/bin/dot-imessage" compatible; then
-  echo "Existing BlueBubbles is not configured for this local-only bridge. It has not been changed."
-  exit 1
-fi
 umask 077
 mkdir -p "$state/bin" "$skill" "$bin"
 touch "$state/.dot-imessage-managed" "$skill/.dot-imessage-managed"
