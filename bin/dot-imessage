@@ -109,5 +109,6 @@ case "${1:-help}" in
   app-install) need_mac; install_app ;;
   doctor|send|test) need_mac; python "$selfdir/client.py" "$@" ;;
   remote) shift; python "$selfdir/remote.py" "$@" ;;
-  *) log "Usage: dot-imessage {doctor|test|send|remote}" ;;
+  pair) shift; python "$selfdir/pair.py" "$@" ;;
+  *) log "Usage: dot-imessage {doctor|test|send|remote|pair}" ;;
 esac

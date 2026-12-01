@@ -50,14 +50,27 @@ def configure():
     password = getpass.getpass("BlueBubbles server password: ")
     if not password:
         raise ValueError("The BlueBubbles server password is required.")
-    CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if CONFIG.is_symlink():
-        raise ValueError("Refusing a symlinked remote configuration.")
-    descriptor = os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    os.fchmod(descriptor, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-        json.dump({"url": url, "password": password}, stream)
+    save_credentials(url, password)
     print("Saved for this cloud computer. No local Mac access was enabled.")
+
+
+def save_credentials(url, password):
+    url = validate_url(url)
+    if not password:
+        raise ValueError("The BlueBubbles server password is required.")
+    CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if CONFIG.parent.is_symlink() or CONFIG.is_symlink():
+        raise ValueError("Refusing a symlinked remote configuration.")
+    os.chmod(CONFIG.parent, 0o700)
+    temporary = CONFIG.with_name(CONFIG.name + ".tmp-" + uuid.uuid4().hex)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    os.fchmod(descriptor, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump({"url": url, "password": password}, stream)
+        os.replace(temporary, CONFIG)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def request(path, payload=None):

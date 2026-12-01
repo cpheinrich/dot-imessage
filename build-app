@@ -16,6 +16,7 @@ done
 /usr/bin/install -m 700 "$src/bin/dot-imessage" "$app/Contents/Resources/repo/bin/dot-imessage"
 /usr/bin/install -m 600 "$src/bin/client.py" "$app/Contents/Resources/repo/bin/client.py"
 /usr/bin/install -m 600 "$src/bin/remote.py" "$app/Contents/Resources/repo/bin/remote.py"
+/usr/bin/install -m 600 "$src/bin/pair.py" "$app/Contents/Resources/repo/bin/pair.py"
 /usr/bin/install -m 600 "$src/skill/SKILL.md" "$app/Contents/Resources/repo/skill/SKILL.md"
 /usr/bin/codesign --force --deep --sign - "$app"
 echo "$app"

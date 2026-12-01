@@ -56,9 +56,9 @@ final class SetupModel: ObservableObject {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(
             "Use https://github.com/cpheinrich/dot-imessage/blob/main/skill/SKILL.md " +
-            "on your cloud computer to read and send my iMessages through BlueBubbles. " +
-            "Keep local computer access off. Ask me to enter the BlueBubbles server URL and " +
-            "password into the cloud CLI privately; do not ask me to paste the password in chat.",
+            "on your managed cloud computer to read and send my iMessages through BlueBubbles. " +
+            "Pair it with this Mac using the repo's one-time public-key commands. " +
+            "Never print or ask me to paste the server password in chat.",
             forType: .string
         )
         status = "Copied instructions for Dot."
@@ -293,7 +293,7 @@ struct SetupView: View {
             Text("Connect Dot without Mac access")
                 .font(.title3)
             Text("Copy the HTTPS server URL from BlueBubbles. Keep BlueBubbles and this signed-in Mac running.")
-            Text("Dot can use the repo's remote CLI on its cloud computer to read and send iMessages. Enter the URL and BlueBubbles password privately in that computer, then run its connection check. Do not paste the password into chat.")
+            Text("Dot can pair the repo's remote CLI with this Mac using a one-time public key. It then reads and sends iMessages from its managed cloud computer. Give Dot the HTTPS URL; do not paste the server password into chat.")
             Text("This gives Dot access to the BlueBubbles API and your message history, but not to your Mac's files. The Cloudflare URL may change when BlueBubbles restarts.")
                 .foregroundStyle(.secondary)
             HStack {

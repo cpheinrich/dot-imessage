@@ -43,13 +43,15 @@ After the self-test, copy the HTTPS server URL shown in BlueBubbles. BlueBubbles
 Ask Dot to use [the cloud skill](skill/SKILL.md) on its **managed cloud computer**. On that computer, clone this repository and run:
 
 ```sh
-./bin/dot-imessage remote configure
+./bin/dot-imessage pair init
+# On the Mac: ./bin/dot-imessage pair export --public-key KEY
+./bin/dot-imessage pair import --url HTTPS_URL --ciphertext CIPHERTEXT
 ./bin/dot-imessage remote doctor
 ./bin/dot-imessage remote chats --limit 10
 ./bin/dot-imessage remote messages --chat 'EXACT_CHAT_GUID' --limit 20
 ```
 
-The `configure` command asks for the current HTTPS URL and server password in the cloud terminal and saves them with owner-only file permissions. Take over Dot's cloud computer to enter the password privately; do not paste it into chat. If private terminal entry is unavailable, stop. Dot's cloud computer needs outbound HTTPS network access. The CLI also supports a single one-to-one text send with `remote send --to NUMBER --stdin`; it never retries after an ambiguous result.
+Pairing generates a one-time key on Dot's cloud computer. The Mac encrypts the BlueBubbles password with its public key; Dot imports only the ciphertext, stores the decrypted credential with owner-only file permissions, and deletes the one-time private key. Dot can pass the public key and ciphertext between computers without exposing the password in chat. Dot's cloud computer needs outbound HTTPS network access. The CLI also supports a single one-to-one text send with `remote send --to NUMBER --stdin`; it never retries after an ambiguous result.
 
 This route does not require a logged-in web client. It does give Dot's cloud computer access to the full BlueBubbles API credential. The CLI only uses the connection check, chat/message queries, and one-to-one text sending. Neither the installer nor the CLI grants Dot access to other files on the Mac.
 
