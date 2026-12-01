@@ -5,9 +5,6 @@ src=$(cd "$(dirname "$0")" && pwd -P)
 state="$HOME/Library/Application Support/Dot iMessage"
 skill="$HOME/.agents/skills/dot-imessage"
 bin="$HOME/.local/bin"
-legacy_state="$HOME/Library/Application Support/Dot Message"
-legacy_skill="$HOME/.agents/skills/dot-message"
-legacy_cli="$bin/dot-message"
 mode="${1:-}"
 [[ "$#" -le 1 && ( -z "$mode" || "$mode" == --install-only ) ]] || { echo "Usage: ./setup [--install-only]"; exit 1; }
 if [[ -z "$mode" ]]; then
@@ -25,8 +22,6 @@ if [[ -e "$bin/dot-imessage" || -L "$bin/dot-imessage" ]]; then
   [[ $(readlink "$bin/dot-imessage" || true) == "$state/bin/dot-imessage" ]] ||
     { echo "Existing dot-imessage executable not touched: $bin/dot-imessage"; exit 1; }
 fi
-[[ ! -e "$legacy_state/session" && ! -L "$legacy_state/session" ]] ||
-  { echo "Stop the old Dot Message session first (or use its dot-message cleanup command)."; exit 1; }
 "$src/bin/dot-imessage" app-install
 umask 077
 mkdir -p "$state/bin" "$skill" "$bin"
@@ -36,16 +31,4 @@ install -m 600 "$src/bin/client.py" "$state/bin/client.py"
 install -m 600 "$src/skill/SKILL.md" "$skill/SKILL.md"
 rm -f "$state/setup.html"
 if [[ ! -L "$bin/dot-imessage" ]]; then ln -s "$state/bin/dot-imessage" "$bin/dot-imessage"; fi
-# Retire only known files from a managed legacy install, after the replacement is ready.
-if [[ ! -L "$legacy_state" && ! -L "$legacy_state/bin" && -f "$legacy_state/.dot-message-managed" ]]; then
-  if [[ -L "$legacy_cli" && $(readlink "$legacy_cli") == "$legacy_state/bin/dot-message" ]]; then
-    rm "$legacy_cli"
-  fi
-  rm -f "$legacy_state/bin/dot-message" "$legacy_state/bin/client.py" "$legacy_state/setup.html" "$legacy_state/.dot-message-managed"
-  rmdir "$legacy_state/bin" "$legacy_state" 2>/dev/null || true
-fi
-if [[ ! -L "$legacy_skill" && -f "$legacy_skill/.dot-message-managed" ]]; then
-  rm -f "$legacy_skill/SKILL.md" "$legacy_skill/.dot-message-managed"
-  rmdir "$legacy_skill" 2>/dev/null || true
-fi
 echo "Installed the local skill and command. Continue in Dot iMessage Setup."

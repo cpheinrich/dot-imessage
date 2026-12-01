@@ -7,7 +7,8 @@ final class SetupModel: ObservableObject {
     @Published var status = ""
     @Published var ownNumber = ""
     @Published var testResult = ""
-    @Published var testAccepted = false
+    @Published var testMayHaveSent = false
+    @Published var testAttempted = false
 
     private let home = FileManager.default.homeDirectoryForCurrentUser
 
@@ -16,6 +17,9 @@ final class SetupModel: ObservableObject {
         if UserDefaults.standard.bool(forKey: "completedSelfTest"),
            FileManager.default.fileExists(atPath: installed) {
             step = 3
+            testMayHaveSent = true
+            testAttempted = true
+            testResult = "Self-test confirmed on this Mac."
         }
     }
 
@@ -27,6 +31,12 @@ final class SetupModel: ObservableObject {
         home.appendingPathComponent(".local/bin/dot-imessage")
     }
 
+    private var blueBubblesURL: URL {
+        let system = URL(fileURLWithPath: "/Applications/BlueBubbles.app")
+        if FileManager.default.fileExists(atPath: system.path) { return system }
+        return home.appendingPathComponent("Applications/BlueBubbles.app")
+    }
+
     func openMessages() {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Messages.app"))
     }
@@ -36,9 +46,9 @@ final class SetupModel: ObservableObject {
     }
 
     func revealBlueBubbles() {
-        if !NSWorkspace.shared.selectFile("/Applications/BlueBubbles.app",
-                                           inFileViewerRootedAtPath: "/Applications") {
-            status = "Could not reveal BlueBubbles. Find it in /Applications."
+        if !NSWorkspace.shared.selectFile(blueBubblesURL.path,
+                                           inFileViewerRootedAtPath: blueBubblesURL.deletingLastPathComponent().path) {
+            status = "Could not reveal BlueBubbles in Finder."
         }
     }
 
@@ -47,12 +57,12 @@ final class SetupModel: ObservableObject {
     }
 
     func showBlueBubbles() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications/BlueBubbles.app"))
+        NSWorkspace.shared.open(blueBubblesURL)
     }
 
     func confirmedSelfTest() {
         UserDefaults.standard.set(true, forKey: "completedSelfTest")
-        step = 5
+        step = 3
     }
 
     private func openSettings(_ pane: String) {
@@ -72,6 +82,7 @@ final class SetupModel: ObservableObject {
             if code == 0 {
                 self.status = "BlueBubbles verified. Local command and Dot skill installed."
                 self.step = 1
+                self.showBlueBubbles()
             } else {
                 self.status = output.isEmpty ? "Installation failed with status \(code)." : output
             }
@@ -83,7 +94,7 @@ final class SetupModel: ObservableObject {
         run(command, ["doctor"]) { [weak self] code, output in
             self?.busy = false
             self?.status = output.isEmpty ? "Doctor finished with status \(code)." : output
-            if advance && code == 0 { self?.step = 4 }
+            if advance && code == 0 { self?.step = 2 }
         }
     }
 
@@ -94,11 +105,12 @@ final class SetupModel: ObservableObject {
             return
         }
         busy = true
-        testAccepted = false
-        testResult = "Sending one self-test. Do not retry if the outcome is uncertain."
+        testMayHaveSent = false
+        testResult = "Sending one self-test. If macOS asks whether BlueBubbles may control Messages, approve it to send. The first send can take a few minutes."
         run(command, ["test", "--to", number]) { [weak self] code, output in
             self?.busy = false
-            self?.testAccepted = code == 0
+            self?.testMayHaveSent = code == 0 || code == 2
+            self?.testAttempted = code == 0 || code == 2
             self?.testResult = output.isEmpty ? "Self-test finished with status \(code)." : output
         }
     }
@@ -129,7 +141,9 @@ final class SetupModel: ObservableObject {
 struct FullDiskAccessDiagram: View {
     var body: some View {
         HStack(spacing: 12) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: "/Applications/BlueBubbles.app"))
+            Image(nsImage: NSWorkspace.shared.icon(forFile:
+                NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.BlueBubbles.BlueBubbles-Server")?.path
+                ?? "/Applications/BlueBubbles.app"))
                 .resizable()
                 .frame(width: 32, height: 32)
             Text("BlueBubbles")
@@ -162,11 +176,9 @@ struct SetupView: View {
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 13) {
                     stepLabel(0, "Install")
-                    stepLabel(1, "Messages")
-                    stepLabel(2, "Full Disk Access")
-                    stepLabel(3, "BlueBubbles")
-                    stepLabel(4, "Send a self-test")
-                    stepLabel(5, "Use with Dot")
+                    stepLabel(1, "BlueBubbles")
+                    stepLabel(2, "Send a self-test")
+                    stepLabel(3, "Use with Dot")
                 }
                 .frame(width: 165, alignment: .leading)
                 Divider()
@@ -213,53 +225,39 @@ struct SetupView: View {
             Button("Install and verify") { model.install() }
                 .disabled(model.busy)
         case 1:
-            Text("Check your Messages account")
+            Text("Finish setup in BlueBubbles")
                 .font(.title3)
-            Text("In Messages → Settings → iMessage, confirm that you are signed in and check “Start new conversations from.” This is the identity recipients will see.")
-            Button("Open Messages") { model.openMessages() }
-            Button("My sender is correct — Continue") { model.step = 2 }
-        case 2:
-            Text("Allow BlueBubbles to read Messages")
-                .font(.title3)
-            Text("macOS protects the Messages database. In Full Disk Access, click Add, choose /Applications/BlueBubbles.app, turn its switch on, and approve with Touch ID or your password. This permission is broad: BlueBubbles can also read other protected files, including Mail and Safari data.")
-            Text("The BlueBubbles row should look like this:")
+            Text("BlueBubbles uses the Messages account on this Mac. Its wizard checks Full Disk Access; if it says Fail, open the setting below, add BlueBubbles, and turn it on. This permission also grants access to other protected files, including Mail and Safari data.")
+            Text("In Full Disk Access, BlueBubbles should look like this:")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             FullDiskAccessDiagram()
             HStack {
+                Button("Open BlueBubbles") { model.showBlueBubbles() }
                 Button("Open Full Disk Access") { model.openFullDiskAccess() }
                 Button("Show BlueBubbles in Finder") { model.revealBlueBubbles() }
             }
-            Button("I enabled BlueBubbles — Continue") { model.step = 3 }
-        case 3:
-            Text("Finish setup in BlueBubbles")
-                .font(.title3)
-            Text("Open BlueBubbles and complete its wizard. Select LAN URL and port 1234. Set a unique password of at least 20 characters, then click the small Save password button beside the field. Next stays disabled until you save it. Skip optional Firebase and Private API setup. Allow Messages Automation when macOS asks.")
-            Text("LAN URL can make the server reachable to other devices on your local network; its password protects access.")
+            Text("In BlueBubbles, choose LAN URL and port 1234. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Button("Open BlueBubbles") { model.showBlueBubbles() }
-                    Button("Check connection — Continue") { model.doctor(advance: true) }
-                        .disabled(model.busy)
-                }
+            HStack {
+                Button("Check connection — Continue") { model.doctor(advance: true) }
+                    .disabled(model.busy)
+                Button("Open Messages") { model.openMessages() }
                 Button("Open Automation settings") { model.openAutomation() }
             }
-        case 4:
+        case 2:
             Text("Verify an iMessage to yourself")
                 .font(.title3)
             Text("Send one self-test to your own iMessage number. API acceptance is not proof of delivery; check the reference in Messages. A timeout is ambiguous, so do not retry automatically.")
-            Button("Check local API") { model.doctor() }
-                .disabled(model.busy)
             TextField("Your iMessage number, e.g. +15555550100", text: $model.ownNumber)
                 .textFieldStyle(.roundedBorder)
             Button("Send one self-test") { model.sendSelfTest() }
-                .disabled(model.busy)
+                .disabled(model.busy || model.testAttempted)
             if !model.testResult.isEmpty {
                 Text(model.testResult).textSelection(.enabled)
             }
-            Button("I confirmed it in Messages — Continue") { model.confirmedSelfTest() }
-                .disabled(!model.testAccepted)
+            Button("I found the test reference in Messages — Continue") { model.confirmedSelfTest() }
+                .disabled(!model.testMayHaveSent)
         default:
             Text("Use Dot iMessage")
                 .font(.title3)

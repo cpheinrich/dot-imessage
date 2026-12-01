@@ -2,6 +2,9 @@
 # User-level BlueBubbles installer and local send command. Never run as root.
 set -euo pipefail
 app=/Applications/BlueBubbles.app
+if [[ ! -e "$app" && -d "$HOME/Applications/BlueBubbles.app" ]]; then
+  app="$HOME/Applications/BlueBubbles.app"
+fi
 exe=$app/Contents/MacOS/BlueBubbles
 version=1.9.12
 entry="$0"
@@ -13,17 +16,16 @@ need_mac() {
   [[ $(uname -s) == Darwin && $EUID != 0 ]] || die "Run this as the signed-in macOS user, not as root."
 }
 app_ok() {
-  [[ -x "$exe" && ! -L "$app" && $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist") == "$version" ]] &&
+  [[ -x "$exe" && ! -L "$app" ]] &&
     /usr/bin/codesign --verify --deep --strict -R '=identifier "com.BlueBubbles.BlueBubbles-Server" and anchor apple generic and certificate leaf[subject.OU] = "WPV275H8W7"' "$app" &&
     /usr/sbin/spctl --assess --type execute "$app"
 }
 install_app() (
   if [[ -e "$app" || -L "$app" ]]; then
-    app_ok || die "Existing BlueBubbles was not changed. This preview supports the notarized release $version at $app."
-    log "Reusing verified BlueBubbles $version."
+    app_ok || die "Existing BlueBubbles was not changed. Use an official signed release at $app."
+    log "Reusing verified BlueBubbles at $app."
     exit
   fi
-  [[ ! -e "$HOME/Applications/BlueBubbles.app" ]] || die "BlueBubbles already exists in ~/Applications. Move it to /Applications yourself if you want to reuse it."
   local asset digest tmp
   case "$(uname -m)" in
     arm64) asset="BlueBubbles-$version-arm64-mac.zip"; digest=e1d96d67fe4fc79ad44a8f1eeac3de78eef561635842b66d380dd3eba5092d89 ;;

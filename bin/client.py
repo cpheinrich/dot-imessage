@@ -15,7 +15,10 @@ import uuid
 BASE = "http://127.0.0.1:1234/api/v1"
 HOME = Path.home()
 CONFIG = HOME / "Library/Application Support/bluebubbles-server/config.db"
-BLUEBUBBLES = "/Applications/BlueBubbles.app/Contents/MacOS/BlueBubbles"
+BLUEBUBBLES = {
+    "/Applications/BlueBubbles.app/Contents/MacOS/BlueBubbles",
+    str(HOME / "Applications/BlueBubbles.app/Contents/MacOS/BlueBubbles"),
+}
 NUMBER = re.compile(r"\+[1-9][0-9]{6,14}\Z")
 
 
@@ -44,7 +47,7 @@ def password():
         ["/bin/ps", "-p", next(iter(pids)), "-o", "comm="],
         capture_output=True, text=True, check=False,
     )
-    if process.stdout.strip() != BLUEBUBBLES:
+    if process.stdout.strip() not in BLUEBUBBLES:
         raise ValueError("Port 1234 is not served by the installed BlueBubbles app.")
     with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
         cfg = dict(db.execute(
@@ -53,8 +56,8 @@ def password():
         ))
     if any(cfg.get(k) != v for k, v in {
         "socket_port": "1234", "tutorial_is_done": "1"
-    }.items()) or len(cfg.get("password", "")) < 20:
-        raise ValueError("Finish BlueBubbles setup on port 1234 with a unique password of 20+ characters.")
+    }.items()) or not cfg.get("password"):
+        raise ValueError("Finish BlueBubbles setup on port 1234 and save its server password.")
     return cfg["password"]
 
 
@@ -63,7 +66,7 @@ def request(path, key, payload=None):
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    with opener.open(req, timeout=25 if data else 4) as result:
+    with opener.open(req, timeout=180 if data else 4) as result:
         body = json.load(result)
         if body.get("status") != 200:
             raise ValueError("BlueBubbles did not return success.")
