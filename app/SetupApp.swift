@@ -37,10 +37,6 @@ final class SetupModel: ObservableObject {
         return home.appendingPathComponent("Applications/BlueBubbles.app")
     }
 
-    func openMessages() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Messages.app"))
-    }
-
     func openFullDiskAccess() {
         openSettings("Privacy_AllFiles")
     }
@@ -50,10 +46,6 @@ final class SetupModel: ObservableObject {
                                            inFileViewerRootedAtPath: blueBubblesURL.deletingLastPathComponent().path) {
             status = "Could not reveal BlueBubbles in Finder."
         }
-    }
-
-    func openAutomation() {
-        openSettings("Privacy_Automation")
     }
 
     func showBlueBubbles() {
@@ -286,12 +278,8 @@ struct SetupView: View {
                 Button("Open Full Disk Access") { model.openFullDiskAccess() }
                 Button("Show BlueBubbles in Finder") { model.revealBlueBubbles() }
             }
-            Text("In BlueBubbles, choose LAN URL and keep its default port. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
+            Text("In BlueBubbles, choose Cloudflare (macOS 15+) and keep its default port. Set a unique server password and click Save password before continuing. Skip Firebase and Private API. Cloudflare makes the password-protected server reachable over HTTPS.")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Open Messages") { model.openMessages() }
-                Button("Open Automation settings") { model.openAutomation() }
-            }
         case 2:
             Text("Verify an iMessage to yourself")
                 .font(.title3)
@@ -304,7 +292,7 @@ struct SetupView: View {
         default:
             Text("Connect Dot without Mac access")
                 .font(.title3)
-            Text("In BlueBubbles, change the proxy service from LAN URL to Cloudflare. Copy the HTTPS server URL from its dashboard. Keep BlueBubbles and this signed-in Mac running.")
+            Text("Copy the HTTPS server URL from BlueBubbles. Keep BlueBubbles and this signed-in Mac running.")
             Text("Dot can use the repo's remote CLI on its cloud computer to read and send iMessages. Enter the URL and BlueBubbles password privately in that computer, then run its connection check. Do not paste the password into chat.")
             Text("This gives Dot access to the BlueBubbles API and your message history, but not to your Mac's files. The Cloudflare URL may change when BlueBubbles restarts.")
                 .foregroundStyle(.secondary)

@@ -10,7 +10,7 @@ Let your OpenAI Dot read conversations and send individual iMessages from the Ap
 
 The native **Dot iMessage Setup** app installs BlueBubbles, opens the relevant macOS permission pane, guides you through the standard BlueBubbles wizard, and sends a self-test. It then guides the remote connection. An agent can drive the screens while the Mac owner handles password entry and macOS consent prompts; see [AGENTS.md](AGENTS.md).
 
-This source preview builds the app locally. It needs macOS 13 or newer, Xcode with Swift, and a signed-in Messages account:
+This source preview builds the app locally. The Cloudflare setup needs macOS 15 or newer, Xcode with Swift, and a signed-in Messages account:
 
 ```sh
 git clone https://github.com/cpheinrich/dot-imessage.git
@@ -24,15 +24,15 @@ cd dot-imessage
 
 - **Messages account:** Check “Start new conversations from” in Messages → Settings → iMessage. The setup app does not require a separate confirmation click.
 - **Full Disk Access for BlueBubbles:** macOS protects the Messages database. This broad permission also lets BlueBubbles read other protected files, including Mail and Safari data. The app opens Privacy & Security → Full Disk Access and asks you to add `/Applications/BlueBubbles.app` and turn it on.
-- **Automation → Messages:** Allow BlueBubbles to control Messages when macOS asks. The app provides a button to open this Settings pane again.
+- **Automation → Messages:** Allow BlueBubbles to control Messages when macOS asks during the self-test.
 
-In BlueBubbles, use **LAN URL** and a unique server password for the initial local test. Click the small **Save password** button beside the field before continuing. Skip optional Firebase and Private API setup. The LAN URL can make BlueBubbles reachable from other devices on your local network; the server password protects it. The local test connects through `127.0.0.1` using BlueBubbles's configured port.
+In BlueBubbles, choose its built-in **Cloudflare** proxy (macOS 15+) and set a unique server password. Click the small **Save password** button beside the field before continuing. Skip Firebase and Private API setup. Cloudflare makes the password-protected API and message history reachable over HTTPS. The setup app's self-test still connects through `127.0.0.1` using BlueBubbles's configured port.
 
 The self-test sends one iMessage to the number you enter. A 10-digit US number is automatically prefixed with +1; other countries require + and a country code. Confirm its reference in Messages: API acceptance alone is not proof of delivery. A timeout is ambiguous, so do not retry automatically. If the message arrived despite a timeout, you can confirm it and continue.
 
 ## Connect Dot through the API
 
-After the local self-test, change BlueBubbles's proxy service from **LAN URL** to its built-in **Cloudflare** option and copy the HTTPS server URL shown on its dashboard. This makes the BlueBubbles API reachable remotely, protected by its server password. BlueBubbles must stay running on the signed-in Mac. Its temporary Cloudflare URL can change after a server restart; update Dot's configuration when it does. A stable, production connection needs a persistent HTTPS hostname.
+After the self-test, copy the HTTPS server URL shown in BlueBubbles. BlueBubbles must stay running on the signed-in Mac. Its temporary Cloudflare URL can change after a server restart; update Dot's configuration when it does. A stable, production connection needs a persistent HTTPS hostname.
 
 Ask Dot to use [the cloud skill](skill/SKILL.md) on its **cloud computer**, with local computer access off. On that computer, clone this repository and run:
 
