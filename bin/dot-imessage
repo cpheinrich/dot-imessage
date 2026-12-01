@@ -67,11 +67,17 @@ old_config_compatible() {
     ;") || return 1
   [[ "$ok" == 1 && ! -f "$data/FCM/firebase-adminsdk.json" ]]
 }
+wizard_complete() {
+  [[ -f "$data/config.db" ]] || return 1
+  [[ $(config "SELECT coalesce((SELECT value FROM config WHERE name='tutorial_is_done'),'0')='1'
+    AND length(coalesce((SELECT value FROM config WHERE name='password'),''))>=20;") == 1 ]]
+}
 listener() { /usr/sbin/lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | /usr/bin/sort -u || true; }
 app_running() { /bin/ps -axo comm= | /usr/bin/grep -Fxq "$exe"; }
 start() (
   app_ok || die "Run setup first to verify BlueBubbles."
-  [[ -t 0 ]] || die "Start a guarded session from Terminal on the Mac as the owner."
+  [[ -t 0 || ${DOT_IMESSAGE_SETUP_APP:-} == 1 ]] ||
+    die "Start a guarded session from Terminal or the setup app on the Mac as the owner."
   [[ $(/usr/bin/stat -f '%Su' /dev/console) == "$(/usr/bin/id -un)" ]] ||
     die "Sign into your normal macOS desktop first."
   [[ -z $(listener) ]] && ! app_running || die "Quit the existing BlueBubbles process first. An active installation was not changed."
@@ -112,7 +118,12 @@ start() (
   log "The next prompt authorizes only a temporary firewall rule for incoming TCP port $port."
   local needs_sudo_refresh=0
   if ! /usr/bin/sudo -n /sbin/pfctl -s info >/dev/null 2>&1; then
-    /usr/bin/sudo -v
+    if [[ ${DOT_IMESSAGE_SETUP_APP:-} == 1 ]]; then
+      [[ -x ${SUDO_ASKPASS:-} ]] || die "The setup app cannot show the macOS authorization prompt."
+      /usr/bin/sudo -A -v
+    else
+      /usr/bin/sudo -v
+    fi
     needs_sudo_refresh=1
   fi
   /usr/bin/sudo -n /sbin/pfctl -sr 2>/dev/null | grep -Fx 'anchor "com.apple/*" all' >/dev/null ||
@@ -148,7 +159,7 @@ start() (
     guarded || die "The firewall guard is no longer verifiable; stopping the bridge."
     local active
     active=$(listener)
-    if [[ "$active" == "$pid" ]] && old_config_compatible; then
+    if [[ "$active" == "$pid" ]] && old_config_compatible && wizard_complete; then
       printf '%s\n' "$pid" > "$lock/ready"
     else
       /bin/rm -f "$lock/ready"
@@ -157,6 +168,7 @@ start() (
     fi
     /bin/sleep 3
   done
+  die "BlueBubbles exited before the bridge was ready. Check its Full Disk Access in System Settings, then try again."
 )
 cleanup_stale() {
   [[ -z $(listener) ]] && ! app_running || die "Stop BlueBubbles first. No firewall rule was changed."
