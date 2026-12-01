@@ -29,6 +29,7 @@ touch "$state/.dot-imessage-managed"
 install -m 700 "$src/bin/dot-imessage" "$state/bin/dot-imessage"
 install -m 600 "$src/bin/client.py" "$state/bin/client.py"
 install -m 600 "$src/bin/remote.py" "$state/bin/remote.py"
+install -m 600 "$src/bin/pair.py" "$state/bin/pair.py"
 # Remove only the unchanged local skill installed by the previous preview.
 if [[ -f "$legacy_skill/.dot-imessage-managed" && ! -L "$legacy_skill" &&
       -f "$legacy_skill/SKILL.md" && ! -L "$legacy_skill/SKILL.md" &&
