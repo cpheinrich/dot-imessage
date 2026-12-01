@@ -62,6 +62,7 @@ final class SetupModel: ObservableObject {
 
     func confirmedSelfTest() {
         UserDefaults.standard.set(true, forKey: "completedSelfTest")
+        status = ""
         step = 3
     }
 
@@ -100,8 +101,8 @@ final class SetupModel: ObservableObject {
 
     func sendSelfTest() {
         let number = ownNumber.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard number.range(of: "^\\+[1-9][0-9]{6,14}$", options: .regularExpression) != nil else {
-            testResult = "Enter your own iMessage number in international format, starting with +."
+        guard !number.isEmpty else {
+            testResult = "Enter your own 10-digit US number or an international number starting with +."
             return
         }
         busy = true
@@ -178,13 +179,14 @@ struct SetupView: View {
                     stepLabel(0, "Install")
                     stepLabel(1, "BlueBubbles")
                     stepLabel(2, "Send a self-test")
-                    stepLabel(3, "Use with Dot")
+                    stepLabel(3, "Finish")
                 }
                 .frame(width: 165, alignment: .leading)
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         content
+                            .font(.system(size: 16))
                         if !model.status.isEmpty {
                             Text(model.status)
                                 .font(.callout.monospaced())
@@ -198,8 +200,12 @@ struct SetupView: View {
                 }
             }
             Spacer(minLength: 0)
-            if model.step > 0 {
-                Button("Back") { model.step -= 1 }
+            HStack {
+                if model.step > 0 && model.step < 3 {
+                    Button("Back") { model.step -= 1 }
+                }
+                Spacer()
+                primaryAction
             }
         }
         .padding(26)
@@ -216,14 +222,45 @@ struct SetupView: View {
         .fontWeight(index == model.step ? .semibold : .regular)
     }
 
+    private func primaryButton(_ title: String, enabled: Bool = true,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(minWidth: 250, minHeight: 42)
+                .background(.blue, in: RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+    }
+
+    @ViewBuilder private var primaryAction: some View {
+        switch model.step {
+        case 0:
+            primaryButton("Install and verify", enabled: !model.busy) { model.install() }
+        case 1:
+            primaryButton("Check connection — Continue", enabled: !model.busy) { model.doctor(advance: true) }
+        case 2:
+            if model.testMayHaveSent {
+                primaryButton("I received it — Continue") { model.confirmedSelfTest() }
+            } else {
+                primaryButton("Send one self-test", enabled: !model.busy && !model.testAttempted) {
+                    model.sendSelfTest()
+                }
+            }
+        default:
+            primaryButton("Done") { NSApp.terminate(nil) }
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch model.step {
         case 0:
             Text("Install the verified BlueBubbles app and Dot's local send command.")
                 .font(.title3)
             Text("This downloads the pinned BlueBubbles release from its official GitHub page, verifies its signature, and installs the local skill. The app will not send messages during installation.")
-            Button("Install and verify") { model.install() }
-                .disabled(model.busy)
         case 1:
             Text("Finish setup in BlueBubbles")
                 .font(.title3)
@@ -240,8 +277,6 @@ struct SetupView: View {
             Text("In BlueBubbles, choose LAN URL and keep its default port. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
                 .foregroundStyle(.secondary)
             HStack {
-                Button("Check connection — Continue") { model.doctor(advance: true) }
-                    .disabled(model.busy)
                 Button("Open Messages") { model.openMessages() }
                 Button("Open Automation settings") { model.openAutomation() }
             }
@@ -249,20 +284,16 @@ struct SetupView: View {
             Text("Verify an iMessage to yourself")
                 .font(.title3)
             Text("Send one self-test to your own iMessage number. API acceptance is not proof of delivery; check the reference in Messages. A timeout is ambiguous, so do not retry automatically.")
-            TextField("Your iMessage number, e.g. +15555550100", text: $model.ownNumber)
+            TextField("Your iMessage number: 10-digit US or +country code", text: $model.ownNumber)
                 .textFieldStyle(.roundedBorder)
-            Button("Send one self-test") { model.sendSelfTest() }
-                .disabled(model.busy || model.testAttempted)
             if !model.testResult.isEmpty {
                 Text(model.testResult).textSelection(.enabled)
             }
-            Button("I found the test reference in Messages — Continue") { model.confirmedSelfTest() }
-                .disabled(!model.testMayHaveSent)
         default:
-            Text("Use Dot iMessage")
+            Text("BlueBubbles is ready")
                 .font(.title3)
-            Text("In ChatGPT Desktop, allow Dot to use this Mac. Start a new local task and ask it to use the Dot iMessage skill to send an exact message to a verified number. Keep BlueBubbles and your signed-in Mac session running.")
-            Text("If the skill is not discovered, point Dot at ~/.agents/skills/dot-imessage/SKILL.md.")
+            Text("This preview uses a local Dot skill. To send from Dot, you would have to allow Dot access to this Mac, including its files. BlueBubbles alone does not connect Dot.")
+            Text("You can leave Dot's computer access off. A separate, narrower remote integration is needed for Dot to send without it. Keep BlueBubbles and your signed-in Mac session running.")
                 .foregroundStyle(.secondary)
         }
     }

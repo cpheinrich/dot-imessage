@@ -4,6 +4,8 @@ Let your OpenAI Dot send individual iMessages from the Apple Account signed into
 
 > **Preview:** Use an attended, signed-in Mac session. Locked-screen sending, automatic restart after reboot, and skill discovery across every Dot surface have not been verified.
 
+**Dot access:** This preview's local skill requires granting Dot access to your Mac, including its files. BlueBubbles alone does not connect Dot to the Mac. If you do not want that broad access, leave it off; the BlueBubbles installation and self-test can still be completed, but sending from Dot requires a separate, narrower remote integration.
+
 ## Set up on a Mac
 
 The native **Dot iMessage Setup** app installs BlueBubbles, opens the relevant macOS permission pane, guides you through the standard BlueBubbles wizard, and sends a self-test. An agent can drive the screens while the Mac owner handles password entry and macOS consent prompts; see [AGENTS.md](AGENTS.md).
@@ -26,7 +28,7 @@ cd dot-imessage
 
 In BlueBubbles, use **LAN URL** and a unique server password. Click the small **Save password** button beside the field before continuing. Skip optional Firebase and Private API setup. The LAN URL can make BlueBubbles reachable from other devices on your local network; the server password protects it. Dot iMessage connects through `127.0.0.1` on this Mac using BlueBubbles's configured port and exposes a send command, not message history.
 
-The self-test sends one iMessage to the number you enter. Confirm its reference in Messages: API acceptance alone is not proof of delivery. A timeout is ambiguous, so do not retry automatically. If the message arrived despite a timeout, you can confirm it and continue.
+The self-test sends one iMessage to the number you enter. A 10-digit US number is automatically prefixed with +1; other countries require + and a country code. Confirm its reference in Messages: API acceptance alone is not proof of delivery. A timeout is ambiguous, so do not retry automatically. If the message arrived despite a timeout, you can confirm it and continue.
 
 ## Existing BlueBubbles or Dot Message installation
 

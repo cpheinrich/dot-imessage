@@ -51,6 +51,17 @@ class Sending(unittest.TestCase):
         self.assertEqual(calls[1].args[3]["chatGuid"], "iMessage;-;+15555550100")
         self.assertEqual(calls[1].args[3]["message"], "hello\nworld")
 
+    def test_normalizes_us_number_without_country_code(self):
+        code, calls = self.run_send(recipient="(415) 555-0100")
+        self.assertEqual(code, 0)
+        self.assertEqual(calls[1].args[3]["chatGuid"], "iMessage;-;+14155550100")
+
+    def test_requires_plus_for_non_us_number(self):
+        code, calls = self.run_send(recipient="447700900123")
+        self.assertEqual(code, 1)
+        self.assertEqual(calls, [])
+        self.assertEqual(client.normalize_number("+447700900123"), "+447700900123")
+
     def test_timeout_does_not_retry(self):
         code, calls = self.run_send(fail=True)
         self.assertEqual(code, 2)

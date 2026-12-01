@@ -20,18 +20,44 @@ app_ok() {
     /usr/bin/codesign --verify --deep --strict -R '=identifier "com.BlueBubbles.BlueBubbles-Server" and anchor apple generic and certificate leaf[subject.OU] = "WPV275H8W7"' "$app" &&
     /usr/sbin/spctl --assess --type execute "$app"
 }
-install_app() (
-  if [[ -e "$app" || -L "$app" ]]; then
-    app_ok || die "Existing BlueBubbles was not changed. Use an official signed release at $app."
-    log "Reusing verified BlueBubbles at $app."
-    exit
-  fi
-  local asset digest tmp
-  case "$(uname -m)" in
-    arm64) asset="BlueBubbles-$version-arm64-mac.zip"; digest=e1d96d67fe4fc79ad44a8f1eeac3de78eef561635842b66d380dd3eba5092d89 ;;
-    x86_64) asset="BlueBubbles-$version-mac.zip"; digest=7078ea4302b4df6ab4b236bdaea84440aabf95b2a07b281919fd0ef8822e958c ;;
-    *) die "Unsupported Mac architecture." ;;
-  esac
+verify_known_pid_drift() {
+  local config="$HOME/Library/Application Support/bluebubbles-server/config.db"
+  local pidfile="$app/Contents/Resources/appResources/macos/daemons/cloudflare/cloudflare.pid"
+  # BlueBubbles 1.9.12 writes a runtime PID into this sealed file even in LAN mode.
+  # Compare every other byte with the verified official release without changing the app.
+  [[ ! -L "$app" && -f "$pidfile" && ! -L "$pidfile" && -f "$config" ]] || return 1
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null) == "$version" ]] || return 1
+  [[ $(/usr/bin/sqlite3 -readonly "$config" "SELECT value FROM config WHERE name='proxy_service'" 2>/dev/null) == lan-url ]] || return 1
+  /usr/bin/python3 - "$unpacked" "$app" <<'PY'
+import hashlib, os, pathlib, stat, sys
+skip = 'Contents/Resources/appResources/macos/daemons/cloudflare/cloudflare.pid'
+def inventory(root):
+    root = pathlib.Path(root)
+    found = {}
+    for directory, subdirs, files in os.walk(root, followlinks=False):
+        for name in subdirs + files:
+            path = pathlib.Path(directory) / name
+            relative = path.relative_to(root).as_posix()
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                found[relative] = ('link', os.readlink(path))
+            elif stat.S_ISDIR(mode):
+                found[relative] = ('directory',)
+            elif stat.S_ISREG(mode):
+                digest = hashlib.sha256()
+                with path.open('rb') as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                found[relative] = ('file', digest.digest())
+            else:
+                raise ValueError('Unexpected app-bundle entry')
+    if found.pop(skip, None) is None:
+        raise ValueError('Signed PID resource missing')
+    return found
+sys.exit(0 if inventory(sys.argv[1]) == inventory(sys.argv[2]) else 1)
+PY
+}
+prepare_release() {
   tmp=$(/usr/bin/mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   /usr/bin/curl -fLSs --proto '=https' --proto-redir '=https' --max-time 300 \
@@ -39,9 +65,28 @@ install_app() (
   [[ $(/usr/bin/shasum -a 256 "$tmp/app.zip" | /usr/bin/cut -d' ' -f1) == "$digest" ]] ||
     die "BlueBubbles archive checksum mismatch."
   /usr/bin/ditto -x -k "$tmp/app.zip" "$tmp/contents"
-  local unpacked="$tmp/contents/BlueBubbles.app"
+  unpacked="$tmp/contents/BlueBubbles.app"
   /usr/bin/codesign --verify --deep --strict -R '=identifier "com.BlueBubbles.BlueBubbles-Server" and anchor apple generic and certificate leaf[subject.OU] = "WPV275H8W7"' "$unpacked"
   /usr/sbin/spctl --assess --type execute "$unpacked"
+}
+install_app() (
+  local asset digest tmp unpacked
+  case "$(uname -m)" in
+    arm64) asset="BlueBubbles-$version-arm64-mac.zip"; digest=e1d96d67fe4fc79ad44a8f1eeac3de78eef561635842b66d380dd3eba5092d89 ;;
+    x86_64) asset="BlueBubbles-$version-mac.zip"; digest=7078ea4302b4df6ab4b236bdaea84440aabf95b2a07b281919fd0ef8822e958c ;;
+    *) die "Unsupported Mac architecture." ;;
+  esac
+  if [[ -e "$app" || -L "$app" ]]; then
+    if app_ok >/dev/null 2>&1; then
+      log "Reusing verified BlueBubbles at $app."
+      exit
+    fi
+    prepare_release
+    verify_known_pid_drift || die "Existing BlueBubbles could not be verified. Use an official signed release at $app."
+    log "Reusing BlueBubbles: it matches the verified release except for its runtime PID file."
+    exit
+  fi
+  prepare_release
   # Don't overwrite or silently upgrade someone else's BlueBubbles installation.
   [[ ! -e "$app" && ! -L "$app" ]] || die "An app appeared during setup. Re-run to verify it."
   /bin/mv -n "$unpacked" "$app"
