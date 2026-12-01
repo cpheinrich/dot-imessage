@@ -1,39 +1,63 @@
 #!/bin/bash
-# User-level installer and session controller. Never run this script as root.
+# User-level BlueBubbles installer and local send command. Never run as root.
 set -euo pipefail
 app=/Applications/BlueBubbles.app
+if [[ ! -e "$app" && -d "$HOME/Applications/BlueBubbles.app" ]]; then
+  app="$HOME/Applications/BlueBubbles.app"
+fi
 exe=$app/Contents/MacOS/BlueBubbles
-data="$HOME/Library/Application Support/bluebubbles-server"
-state="$HOME/Library/Application Support/Dot iMessage"
-skill="$HOME/.agents/skills/dot-imessage"
 version=1.9.12
 entry="$0"
 if [[ -L "$entry" ]]; then entry=$(/usr/bin/readlink "$entry"); fi
 selfdir=$(cd "$(dirname "$entry")" && pwd -P)
-port=1234
 log() { printf '%s\n' "$*" >&2; }
 die() { log "$*"; exit 1; }
 need_mac() {
   [[ $(uname -s) == Darwin && $EUID != 0 ]] || die "Run this as the signed-in macOS user, not as root."
 }
 app_ok() {
-  [[ -x "$exe" && ! -L "$app" && $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist") == "$version" ]] &&
+  [[ -x "$exe" && ! -L "$app" ]] &&
     /usr/bin/codesign --verify --deep --strict -R '=identifier "com.BlueBubbles.BlueBubbles-Server" and anchor apple generic and certificate leaf[subject.OU] = "WPV275H8W7"' "$app" &&
     /usr/sbin/spctl --assess --type execute "$app"
 }
-install_app() (
-  if [[ -e "$app" || -L "$app" ]]; then
-    app_ok || die "Existing BlueBubbles was not changed. This preview supports the notarized release $version at $app."
-    log "Reusing verified BlueBubbles $version."
-    exit
-  fi
-  [[ ! -e "$HOME/Applications/BlueBubbles.app" ]] || die "BlueBubbles already exists in ~/Applications. Move it to /Applications yourself if you want to reuse it."
-  local asset digest tmp
-  case "$(uname -m)" in
-    arm64) asset="BlueBubbles-$version-arm64-mac.zip"; digest=e1d96d67fe4fc79ad44a8f1eeac3de78eef561635842b66d380dd3eba5092d89 ;;
-    x86_64) asset="BlueBubbles-$version-mac.zip"; digest=7078ea4302b4df6ab4b236bdaea84440aabf95b2a07b281919fd0ef8822e958c ;;
-    *) die "Unsupported Mac architecture." ;;
-  esac
+verify_known_pid_drift() {
+  local config="$HOME/Library/Application Support/bluebubbles-server/config.db"
+  local pidfile="$app/Contents/Resources/appResources/macos/daemons/cloudflare/cloudflare.pid"
+  # BlueBubbles 1.9.12 writes a runtime PID into this sealed file even in LAN mode.
+  # Compare every other byte with the verified official release without changing the app.
+  [[ ! -L "$app" && -f "$pidfile" && ! -L "$pidfile" && -f "$config" ]] || return 1
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null) == "$version" ]] || return 1
+  [[ $(/usr/bin/sqlite3 -readonly "$config" "SELECT value FROM config WHERE name='proxy_service'" 2>/dev/null) == lan-url ]] || return 1
+  /usr/bin/python3 - "$unpacked" "$app" <<'PY'
+import hashlib, os, pathlib, stat, sys
+skip = 'Contents/Resources/appResources/macos/daemons/cloudflare/cloudflare.pid'
+def inventory(root):
+    root = pathlib.Path(root)
+    found = {}
+    for directory, subdirs, files in os.walk(root, followlinks=False):
+        for name in subdirs + files:
+            path = pathlib.Path(directory) / name
+            relative = path.relative_to(root).as_posix()
+            mode = path.lstat().st_mode
+            if stat.S_ISLNK(mode):
+                found[relative] = ('link', os.readlink(path))
+            elif stat.S_ISDIR(mode):
+                found[relative] = ('directory',)
+            elif stat.S_ISREG(mode):
+                digest = hashlib.sha256()
+                with path.open('rb') as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                found[relative] = ('file', digest.digest())
+            else:
+                raise ValueError('Unexpected app-bundle entry')
+    if found.pop(skip, None) is None:
+        raise ValueError('Signed PID resource missing')
+    return found
+sys.exit(0 if inventory(sys.argv[1]) == inventory(sys.argv[2]) else 1)
+PY
+}
+prepare_release() {
   tmp=$(/usr/bin/mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   /usr/bin/curl -fLSs --proto '=https' --proto-redir '=https' --max-time 300 \
@@ -41,136 +65,34 @@ install_app() (
   [[ $(/usr/bin/shasum -a 256 "$tmp/app.zip" | /usr/bin/cut -d' ' -f1) == "$digest" ]] ||
     die "BlueBubbles archive checksum mismatch."
   /usr/bin/ditto -x -k "$tmp/app.zip" "$tmp/contents"
-  local unpacked="$tmp/contents/BlueBubbles.app"
+  unpacked="$tmp/contents/BlueBubbles.app"
   /usr/bin/codesign --verify --deep --strict -R '=identifier "com.BlueBubbles.BlueBubbles-Server" and anchor apple generic and certificate leaf[subject.OU] = "WPV275H8W7"' "$unpacked"
   /usr/sbin/spctl --assess --type execute "$unpacked"
+}
+install_app() (
+  local asset digest tmp unpacked
+  case "$(uname -m)" in
+    arm64) asset="BlueBubbles-$version-arm64-mac.zip"; digest=e1d96d67fe4fc79ad44a8f1eeac3de78eef561635842b66d380dd3eba5092d89 ;;
+    x86_64) asset="BlueBubbles-$version-mac.zip"; digest=7078ea4302b4df6ab4b236bdaea84440aabf95b2a07b281919fd0ef8822e958c ;;
+    *) die "Unsupported Mac architecture." ;;
+  esac
+  if [[ -e "$app" || -L "$app" ]]; then
+    if app_ok >/dev/null 2>&1; then
+      log "Reusing verified BlueBubbles at $app."
+      exit
+    fi
+    prepare_release
+    verify_known_pid_drift || die "Existing BlueBubbles could not be verified. Use an official signed release at $app."
+    log "Reusing BlueBubbles: it matches the verified release except for its runtime PID file."
+    exit
+  fi
+  prepare_release
   # Don't overwrite or silently upgrade someone else's BlueBubbles installation.
   [[ ! -e "$app" && ! -L "$app" ]] || die "An app appeared during setup. Re-run to verify it."
   /bin/mv -n "$unpacked" "$app"
   app_ok || die "Unable to install BlueBubbles into /Applications."
   log "Installed BlueBubbles $version. It has not been started."
 )
-config() { /usr/bin/sqlite3 -readonly "$data/config.db" "$1"; }
-old_config_compatible() {
-  [[ ! -e "$data/config.db" ]] && return 0
-  local ok
-  ok=$(config "
-    SELECT
-      coalesce((SELECT value FROM config WHERE name='proxy_service'),'')='lan-url'
-      AND coalesce((SELECT value FROM config WHERE name='socket_port'),'')='1234'
-      AND coalesce((SELECT value FROM config WHERE name='enable_private_api'),'0')='0'
-      AND coalesce((SELECT value FROM config WHERE name='auto_start'),'0')='0'
-      AND coalesce((SELECT value FROM config WHERE name='auto_start_method'),'unset') IN ('','unset','none')
-      AND NOT EXISTS(SELECT 1 FROM webhook)
-      AND NOT EXISTS(SELECT 1 FROM device)
-      AND NOT EXISTS(SELECT 1 FROM scheduled_message WHERE status='pending')
-    ;") || return 1
-  [[ "$ok" == 1 && ! -f "$data/FCM/firebase-adminsdk.json" ]]
-}
-listener() { /usr/sbin/lsof -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | /usr/bin/sort -u || true; }
-app_running() { /bin/ps -axo comm= | /usr/bin/grep -Fxq "$exe"; }
-start() (
-  app_ok || die "Run setup first to verify BlueBubbles."
-  [[ -t 0 ]] || die "Start a guarded session from Terminal on the Mac as the owner."
-  [[ $(/usr/bin/stat -f '%Su' /dev/console) == "$(/usr/bin/id -un)" ]] ||
-    die "Sign into your normal macOS desktop first."
-  [[ -z $(listener) ]] && ! app_running || die "Quit the existing BlueBubbles process first. An active installation was not changed."
-  old_config_compatible || die "Existing BlueBubbles settings are not compatible with the local-only session. Nothing was changed. See the setup guide."
-  local name="com.apple/dot-imessage-$$" token='' pid='' lock="$state/session" saved=0 persist=true
-  [[ ! -e "$data/config.db" ]] || persist=false
-  /bin/mkdir -p "$state"
-  /bin/mkdir -m 700 "$lock" || die "Another guarded session exists, or its marker needs cleanup. Run doctor."
-  cleanup() {
-    /bin/rm -f "$lock/ready"
-    if [[ -n "$pid" ]]; then
-      /bin/kill "$pid" 2>/dev/null || true
-      local i
-      for i in {1..20}; do
-        /bin/kill -0 "$pid" 2>/dev/null || break
-        /bin/sleep 0.25
-      done
-      if /bin/kill -0 "$pid" 2>/dev/null; then /bin/kill -KILL "$pid" 2>/dev/null || true; fi
-      wait "$pid" 2>/dev/null || true
-    fi
-    if [[ -n $(listener) ]] || app_running; then
-      log "BlueBubbles is still running. The firewall guard was left in place."
-      return
-    fi
-    if (( saved )); then
-      if ! /usr/bin/sudo -n /sbin/pfctl -a "$name" -F rules >/dev/null 2>&1 ||
-         { [[ -n "$token" ]] && ! /usr/bin/sudo -n /sbin/pfctl -X "$token" >/dev/null 2>&1; }; then
-        log "Firewall cleanup needs the owner. Run: dot-imessage cleanup"
-        return
-      fi
-    fi
-    /bin/rm -f "$lock/pf"
-    /bin/rmdir "$lock"
-  }
-  trap cleanup EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM HUP
-  log "The next prompt authorizes only a temporary firewall rule for incoming TCP port $port."
-  local needs_sudo_refresh=0
-  if ! /usr/bin/sudo -n /sbin/pfctl -s info >/dev/null 2>&1; then
-    /usr/bin/sudo -v
-    needs_sudo_refresh=1
-  fi
-  /usr/bin/sudo -n /sbin/pfctl -sr 2>/dev/null | grep -Fx 'anchor "com.apple/*" all' >/dev/null ||
-    die "Your PF configuration is nonstandard; BlueBubbles was not started."
-  # Reject additional top-level filter rules that could bypass this anchor.
-  local top
-  top=$(/usr/bin/sudo -n /sbin/pfctl -sr 2>/dev/null)
-  [[ $(printf '%s\n' "$top" | /usr/bin/grep -vcE '^(scrub-anchor "com.apple/\*" |anchor "com.apple/\*" all$)') == 0 ]] ||
-    die "Custom PF filter rules detected; BlueBubbles was not started."
-  local rule="block drop in quick on ! lo0 proto tcp from any to any port = $port"
-  printf '%s\n' "$rule" | /usr/bin/sudo -n /sbin/pfctl -a "$name" -n -f - >/dev/null
-  printf '%s\n' "$rule" | /usr/bin/sudo -n /sbin/pfctl -a "$name" -f - >/dev/null
-  saved=1
-  printf '%s\n' "$name" > "$lock/pf"
-  token=$(/usr/bin/sudo -n /sbin/pfctl -E 2>&1 | /usr/bin/awk '/Token/{print $NF}')
-  [[ "$token" =~ ^[0-9]+$ ]] || die "PF did not return an enable token. Stopping."
-  printf '%s\n' "$token" >> "$lock/pf"
-  guarded() {
-    /usr/bin/sudo -n /sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q '^Status: Enabled' &&
-      /usr/bin/sudo -n /sbin/pfctl -a "$name" -sr 2>/dev/null | /usr/bin/grep -Fxq "$rule"
-  }
-  guarded || die "Could not verify the firewall guard. BlueBubbles was not started."
-  [[ -z $(listener) ]] && ! app_running || die "BlueBubbles started independently; stopping."
-  "$exe" --persist-config "$persist" --proxy-service lan-url --socket-port 1234 \
-    --enable-private-api false --auto-start false --check-for-updates false --auto-install-updates false \
-    </dev/null >/dev/null 2>&1 &
-  pid=$!
-  log "BlueBubbles is starting. Complete the guided permissions and local-only choices in its window."
-  log "Keep this Terminal open. Ctrl-C stops the bridge. Run 'dot-imessage test' in another tab."
-  while /bin/kill -0 "$pid" 2>/dev/null; do
-    # Keep the Terminal's existing sudo authorization alive for this session only.
-    (( ! needs_sudo_refresh )) || /usr/bin/sudo -n -v || die "Admin authorization expired; stopping the bridge."
-    guarded || die "The firewall guard is no longer verifiable; stopping the bridge."
-    local active
-    active=$(listener)
-    if [[ "$active" == "$pid" ]] && old_config_compatible; then
-      printf '%s\n' "$pid" > "$lock/ready"
-    else
-      /bin/rm -f "$lock/ready"
-      [[ -z "$active" || "$active" == "$pid" ]] || die "Unexpected process on local port $port."
-      [[ -z "$active" ]] || old_config_compatible || die "BlueBubbles settings are no longer local-only; stopping."
-    fi
-    /bin/sleep 3
-  done
-)
-cleanup_stale() {
-  [[ -z $(listener) ]] && ! app_running || die "Stop BlueBubbles first. No firewall rule was changed."
-  local file="$state/session/pf" name token
-  [[ -f "$file" ]] || die "No retained firewall guard found."
-  name=$(/usr/bin/sed -n '1p' "$file")
-  token=$(/usr/bin/sed -n '2p' "$file")
-  [[ "$name" =~ ^com[.]apple/dot-imessage-[0-9]+$ && "$token" =~ ^[0-9]+$ ]] ||
-    die "Guard state is incomplete. Do not remove unrelated PF rules."
-  /usr/bin/sudo /sbin/pfctl -a "$name" -F rules
-  /usr/bin/sudo -n /sbin/pfctl -X "$token"
-  /bin/rm -f "$state/session/ready" "$file"
-  /bin/rmdir "$state/session"
-}
 python() {
   local executable
   for executable in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
@@ -180,9 +102,6 @@ python() {
 }
 case "${1:-help}" in
   app-install) need_mac; install_app ;;
-  compatible) need_mac; old_config_compatible ;;
-  start) need_mac; start ;;
-  cleanup) need_mac; cleanup_stale ;;
   doctor|send|test) need_mac; python "$selfdir/client.py" "$@" ;;
-  *) log "Usage: dot-imessage {doctor|start|test|send|cleanup}" ;;
+  *) log "Usage: dot-imessage {doctor|test|send}" ;;
 esac

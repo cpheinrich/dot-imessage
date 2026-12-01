@@ -1,0 +1,20 @@
+name: Verify
+on:
+  push:
+  pull_request:
+jobs:
+  mac-setup:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check scripts and client
+        run: |
+          bash -n setup bin/dot-imessage build-app uninstall
+          python3 -m unittest discover -s tests -v
+          plutil -lint app/Info.plist
+      - name: Build native setup app
+        run: |
+          ./build-app
+          codesign --verify --deep --strict 'dist/Dot iMessage Setup.app'
+          test "$(lipo -archs 'dist/Dot iMessage Setup.app/Contents/MacOS/Dot iMessage Setup')" = 'x86_64 arm64' || \
+            test "$(lipo -archs 'dist/Dot iMessage Setup.app/Contents/MacOS/Dot iMessage Setup')" = 'arm64 x86_64'

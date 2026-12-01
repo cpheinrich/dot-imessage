@@ -1,14 +1,16 @@
 # Dot iMessage
 
-Let your OpenAI Dot send iMessages from your own Mac.
+Let your OpenAI Dot send individual iMessages from the Apple Account signed into Messages on your Mac. It does not send SMS, RCS, group messages, or messages from Dot's separate texting number.
 
-Dot iMessage sends individual iMessages through the Apple Account signed into Messages on **your Mac**. It installs BlueBubbles and a local agent skill. It does not send SMS, RCS, or messages from your Dot's separate texting number.
+> **Preview:** Use an attended, signed-in Mac session. Locked-screen sending, automatic restart after reboot, and skill discovery across every Dot surface have not been verified.
 
-> **Preview:** Use an attended Mac session. Locked-screen sending, automatic restart after reboot, and skill discovery across every Dot surface aren't verified. No SMS or group messaging.
+**Dot access:** This preview's local skill requires granting Dot access to your Mac, including its files. BlueBubbles alone does not connect Dot to the Mac. If you do not want that broad access, leave it off; the BlueBubbles installation and self-test can still be completed, but sending from Dot requires a separate, narrower remote integration.
 
-## Setup
+## Set up on a Mac
 
-On your Mac with Messages already signed in, clone and review the repo, then run:
+The native **Dot iMessage Setup** app installs BlueBubbles, opens the relevant macOS permission pane, guides you through the standard BlueBubbles wizard, and sends a self-test. An agent can drive the screens while the Mac owner handles password entry and macOS consent prompts; see [AGENTS.md](AGENTS.md).
+
+This source preview builds the app locally. It needs macOS 13 or newer, Xcode with Swift, and a signed-in Messages account:
 
 ```sh
 git clone https://github.com/cpheinrich/dot-imessage.git
@@ -16,35 +18,28 @@ cd dot-imessage
 ./setup
 ```
 
-Setup installs or reuses the pinned, signed BlueBubbles app, installs the local command and skill, and opens a local setup page. It does not launch BlueBubbles until you continue in Terminal. You need macOS admin access for the guarded session and Python 3 (for example, from Xcode Command Line Tools). If `/Applications` isn't writable, install the pinned official app there from Finder first, then rerun setup.
+`./setup` builds and opens `dist/Dot iMessage Setup.app`. From then on, follow the app. The build is ad hoc signed for local testing; a download for friends needs a Developer ID signature and notarization.
 
-You grant **Full Disk Access** to BlueBubbles, and **Automation → Messages** when macOS asks. Full Disk Access lets BlueBubbles read protected files on your Mac, including your Messages database. Dot iMessage exposes a send command, not message history, and does not open a public endpoint.
+### What the app asks for
 
-Keep the setup Terminal open. From another tab, send a test **to yourself**:
+- **Messages account:** Check “Start new conversations from” in Messages → Settings → iMessage. The setup app does not require a separate confirmation click.
+- **Full Disk Access for BlueBubbles:** macOS protects the Messages database. This broad permission also lets BlueBubbles read other protected files, including Mail and Safari data. The app opens Privacy & Security → Full Disk Access and asks you to add `/Applications/BlueBubbles.app` and turn it on.
+- **Automation → Messages:** Allow BlueBubbles to control Messages when macOS asks. The app provides a button to open this Settings pane again.
 
-```sh
-"$HOME/.local/bin/dot-imessage" doctor
-"$HOME/.local/bin/dot-imessage" test
-```
+In BlueBubbles, use **LAN URL** and a unique server password. Click the small **Save password** button beside the field before continuing. Skip optional Firebase and Private API setup. The LAN URL can make BlueBubbles reachable from other devices on your local network; the server password protects it. Dot iMessage connects through `127.0.0.1` on this Mac using BlueBubbles's configured port and exposes a send command, not message history.
 
-Verify that the reference appears in Messages. An API success is acceptance, not proof of delivery. A timeout is ambiguous; check Messages rather than sending again.
+The self-test sends one iMessage to the number you enter. A 10-digit US number is automatically prefixed with +1; other countries require + and a country code. Confirm its reference in Messages: API acceptance alone is not proof of delivery. A timeout is ambiguous, so do not retry automatically. If the message arrived despite a timeout, you can confirm it and continue.
 
-Allow your Dot access to this Mac in ChatGPT Desktop if it isn't already connected. In a new local Work/Codex task, ask it to use the **Dot iMessage** skill to send the exact text you give it, from your own account. If your client does not discover the skill automatically, point the local task at `~/.agents/skills/dot-imessage/SKILL.md`. The Mac and signed-in session must remain available.
+## Existing BlueBubbles or Dot Message installation
 
-## Upgrading from Dot Message?
+Setup downloads the pinned, verified BlueBubbles **1.9.12** release when needed. It reuses an existing official signed BlueBubbles app in `/Applications` or `~/Applications` without requiring that exact version, and does not change its configuration.
 
-Stop any old guarded session first. If needed, use the old `dot-message cleanup` command before upgrading. Run `./setup` from the new checkout. Once the new command and skill are installed, setup removes the old installer-managed files and leaves BlueBubbles and its settings unchanged.
-
-## Already have BlueBubbles?
-
-Setup detects `/Applications/BlueBubbles.app` and verifies it rather than reinstalling. This preview is pinned to the notarized **1.9.12** release, and won't overwrite an alternate or unsupported installation. For compatible existing configurations, reuse the password and macOS permissions. Quit the running app before starting the guarded session.
-
-The session requires **LAN URL**, port **1234**, no Private API, no auto-start, and no registered clients, webhooks, pending scheduled sends, or Firebase. If your installation already serves another client or uses a tunnel, Dot iMessage leaves it alone and will not start. Don't repurpose that setup unless you intend to change it. This preview doesn't manage multiple BlueBubbles instances.
+The installer leaves any previous Dot Message installation alone.
 
 ## Operation
 
-- **Start again:** `"$HOME/.local/bin/dot-imessage" start`. A temporary macOS packet filter blocks non-loopback TCP connections to the BlueBubbles port. Setup skips public proxies and does not change SIP or add a permanent privileged service. The launcher stops if it can't verify its guard; don't change the port, proxy, or PF configuration while it runs.
-- **Stop:** press Ctrl-C in the guarded Terminal. If cleanup is interrupted, stop BlueBubbles first, then run `"$HOME/.local/bin/dot-imessage" cleanup` to release only this session's retained rule and PF reference.
-- **Remove:** run `./uninstall` from the repo. This leaves BlueBubbles, its settings, and Messages intact. Revoke the app's permissions in System Settings if you no longer use BlueBubbles. App-level FDA and Automation remain macOS decisions, not installer toggles.
+- **Start or restart:** Open BlueBubbles. It can keep running after you close Dot iMessage Setup.
+- **Stop:** Quit BlueBubbles.
+- **Remove:** Run `./uninstall` from the repo. It leaves BlueBubbles, its settings, and Messages intact. Revoke BlueBubbles's permissions in System Settings if you no longer use it.
 
 For the app download and API, see [BlueBubbles releases](https://github.com/BlueBubblesApp/bluebubbles-server/releases) and [BlueBubbles REST API docs](https://docs.bluebubbles.app/server/developer-guides/rest-api-and-webhooks). For Dot access, see [OpenAI's connected-computer guide](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot). This is an independent project, not an OpenAI or BlueBubbles product.

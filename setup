@@ -5,11 +5,13 @@ src=$(cd "$(dirname "$0")" && pwd -P)
 state="$HOME/Library/Application Support/Dot iMessage"
 skill="$HOME/.agents/skills/dot-imessage"
 bin="$HOME/.local/bin"
-legacy_state="$HOME/Library/Application Support/Dot Message"
-legacy_skill="$HOME/.agents/skills/dot-message"
-legacy_cli="$bin/dot-message"
 mode="${1:-}"
 [[ "$#" -le 1 && ( -z "$mode" || "$mode" == --install-only ) ]] || { echo "Usage: ./setup [--install-only]"; exit 1; }
+if [[ -z "$mode" ]]; then
+  "$src/build-app"
+  /usr/bin/open "$src/dist/Dot iMessage Setup.app"
+  exit
+fi
 [[ ! -L "$state" && ! -L "$skill" ]] || { echo "Existing symbolic link not touched."; exit 1; }
 for f in "$skill" "$state"; do
   if [[ -e "$f" && ! -f "$f/.dot-imessage-managed" ]]; then
@@ -20,42 +22,13 @@ if [[ -e "$bin/dot-imessage" || -L "$bin/dot-imessage" ]]; then
   [[ $(readlink "$bin/dot-imessage" || true) == "$state/bin/dot-imessage" ]] ||
     { echo "Existing dot-imessage executable not touched: $bin/dot-imessage"; exit 1; }
 fi
-[[ ! -e "$state/session" && ! -L "$state/session" ]] || { echo "Stop the current Dot iMessage session first."; exit 1; }
-[[ ! -e "$legacy_state/session" && ! -L "$legacy_state/session" ]] ||
-  { echo "Stop the old Dot Message session first (or use its dot-message cleanup command)."; exit 1; }
 "$src/bin/dot-imessage" app-install
-if ! "$src/bin/dot-imessage" compatible; then
-  echo "Existing BlueBubbles is not configured for this local-only bridge. It has not been changed."
-  if [[ "$mode" != --install-only ]]; then /usr/bin/open "$src/setup.html"; fi
-  exit 1
-fi
 umask 077
 mkdir -p "$state/bin" "$skill" "$bin"
 touch "$state/.dot-imessage-managed" "$skill/.dot-imessage-managed"
 install -m 700 "$src/bin/dot-imessage" "$state/bin/dot-imessage"
 install -m 600 "$src/bin/client.py" "$state/bin/client.py"
 install -m 600 "$src/skill/SKILL.md" "$skill/SKILL.md"
-install -m 600 "$src/setup.html" "$state/setup.html"
+rm -f "$state/setup.html"
 if [[ ! -L "$bin/dot-imessage" ]]; then ln -s "$state/bin/dot-imessage" "$bin/dot-imessage"; fi
-# Retire only known files from a managed legacy install, after the replacement is ready.
-if [[ ! -L "$legacy_state" && ! -L "$legacy_state/bin" && -f "$legacy_state/.dot-message-managed" ]]; then
-  if [[ -L "$legacy_cli" && $(readlink "$legacy_cli") == "$legacy_state/bin/dot-message" ]]; then
-    rm "$legacy_cli"
-  fi
-  rm -f "$legacy_state/bin/dot-message" "$legacy_state/bin/client.py" "$legacy_state/setup.html" "$legacy_state/.dot-message-managed"
-  rmdir "$legacy_state/bin" "$legacy_state" 2>/dev/null || true
-fi
-if [[ ! -L "$legacy_skill" && -f "$legacy_skill/.dot-message-managed" ]]; then
-  rm -f "$legacy_skill/SKILL.md" "$legacy_skill/.dot-message-managed"
-  rmdir "$legacy_skill" 2>/dev/null || true
-fi
-echo "Installed the local skill and command. Open a new ChatGPT Work/Codex task on this Mac after setup."
-echo "Setup guide: $state/setup.html"
-if [[ "$mode" != --install-only ]]; then
-  /usr/bin/open "$state/setup.html"
-  if [[ -t 0 ]]; then
-    printf 'When ready, press Return to start the guarded bridge, or Ctrl-C to stop setup: '
-    IFS= read -r ignored
-    exec "$bin/dot-imessage" start
-  fi
-fi
+echo "Installed the local skill and command. Continue in Dot iMessage Setup."

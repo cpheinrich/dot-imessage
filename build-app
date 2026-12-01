@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd -P)
+app="$src/dist/Dot iMessage Setup.app"
+tmp=$(/usr/bin/mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+/bin/rm -rf "$app"
+for arch in arm64 x86_64; do
+  /usr/bin/xcrun swiftc -parse-as-library -swift-version 5 -O -target "$arch-apple-macosx13.0" \
+    "$src/app/SetupApp.swift" -o "$tmp/setup-$arch"
+done
+/bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/repo/bin" "$app/Contents/Resources/repo/skill"
+/usr/bin/lipo -create "$tmp/setup-arm64" "$tmp/setup-x86_64" -output "$app/Contents/MacOS/Dot iMessage Setup"
+/bin/cp "$src/app/Info.plist" "$app/Contents/Info.plist"
+/usr/bin/install -m 700 "$src/setup" "$app/Contents/Resources/repo/setup"
+/usr/bin/install -m 700 "$src/bin/dot-imessage" "$app/Contents/Resources/repo/bin/dot-imessage"
+/usr/bin/install -m 600 "$src/bin/client.py" "$app/Contents/Resources/repo/bin/client.py"
+/usr/bin/install -m 600 "$src/skill/SKILL.md" "$app/Contents/Resources/repo/skill/SKILL.md"
+/usr/bin/codesign --force --deep --sign - "$app"
+echo "$app"
