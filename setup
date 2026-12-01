@@ -3,7 +3,7 @@ set -euo pipefail
 [[ $(uname -s) == Darwin && $EUID != 0 ]] || { echo "Run setup as the signed-in Mac owner."; exit 1; }
 src=$(cd "$(dirname "$0")" && pwd -P)
 state="$HOME/Library/Application Support/Dot iMessage"
-skill="$HOME/.agents/skills/dot-imessage"
+legacy_skill="$HOME/.agents/skills/dot-imessage"
 bin="$HOME/.local/bin"
 mode="${1:-}"
 [[ "$#" -le 1 && ( -z "$mode" || "$mode" == --install-only ) ]] || { echo "Usage: ./setup [--install-only]"; exit 1; }
@@ -12,8 +12,8 @@ if [[ -z "$mode" ]]; then
   /usr/bin/open "$src/dist/Dot iMessage Setup.app"
   exit
 fi
-[[ ! -L "$state" && ! -L "$skill" ]] || { echo "Existing symbolic link not touched."; exit 1; }
-for f in "$skill" "$state"; do
+[[ ! -L "$state" ]] || { echo "Existing symbolic link not touched."; exit 1; }
+for f in "$state"; do
   if [[ -e "$f" && ! -f "$f/.dot-imessage-managed" ]]; then
     echo "An existing folder is not managed by this installer: $f"; exit 1
   fi
@@ -24,11 +24,18 @@ if [[ -e "$bin/dot-imessage" || -L "$bin/dot-imessage" ]]; then
 fi
 "$src/bin/dot-imessage" app-install
 umask 077
-mkdir -p "$state/bin" "$skill" "$bin"
-touch "$state/.dot-imessage-managed" "$skill/.dot-imessage-managed"
+mkdir -p "$state/bin" "$bin"
+touch "$state/.dot-imessage-managed"
 install -m 700 "$src/bin/dot-imessage" "$state/bin/dot-imessage"
 install -m 600 "$src/bin/client.py" "$state/bin/client.py"
-install -m 600 "$src/skill/SKILL.md" "$skill/SKILL.md"
+install -m 600 "$src/bin/remote.py" "$state/bin/remote.py"
+# Remove only the unchanged local skill installed by the previous preview.
+if [[ -f "$legacy_skill/.dot-imessage-managed" && ! -L "$legacy_skill" &&
+      -f "$legacy_skill/SKILL.md" && ! -L "$legacy_skill/SKILL.md" &&
+      $(/usr/bin/shasum -a 256 "$legacy_skill/SKILL.md" | /usr/bin/cut -d' ' -f1) == e4a8b87c44d1c2e479c6ec4633132d72ba49669200b50d2761ba596dbc812fd3 ]]; then
+  /bin/rm "$legacy_skill/SKILL.md" "$legacy_skill/.dot-imessage-managed"
+  /bin/rmdir "$legacy_skill" 2>/dev/null || true
+fi
 rm -f "$state/setup.html"
 if [[ ! -L "$bin/dot-imessage" ]]; then ln -s "$state/bin/dot-imessage" "$bin/dot-imessage"; fi
-echo "Installed the local skill and command. Continue in Dot iMessage Setup."
+echo "Installed the local setup command. Continue in Dot iMessage Setup."

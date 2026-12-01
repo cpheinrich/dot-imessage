@@ -9,7 +9,7 @@ if [[ -f "$skill/.dot-imessage-managed" && ! -L "$skill" ]]; then
   rmdir "$skill" 2>/dev/null || true
 fi
 if [[ -f "$state/.dot-imessage-managed" && ! -L "$state" ]]; then
-  rm -f "$state/bin/dot-imessage" "$state/bin/client.py" "$state/setup.html" "$state/.dot-imessage-managed"
+  rm -f "$state/bin/dot-imessage" "$state/bin/client.py" "$state/bin/remote.py" "$state/setup.html" "$state/.dot-imessage-managed"
   rmdir "$state/bin" "$state" 2>/dev/null || true
 fi
 echo "Removed Dot iMessage files. BlueBubbles, its settings, and Messages were left intact."

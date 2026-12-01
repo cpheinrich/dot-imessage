@@ -37,10 +37,6 @@ final class SetupModel: ObservableObject {
         return home.appendingPathComponent("Applications/BlueBubbles.app")
     }
 
-    func openMessages() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Messages.app"))
-    }
-
     func openFullDiskAccess() {
         openSettings("Privacy_AllFiles")
     }
@@ -52,12 +48,20 @@ final class SetupModel: ObservableObject {
         }
     }
 
-    func openAutomation() {
-        openSettings("Privacy_Automation")
-    }
-
     func showBlueBubbles() {
         NSWorkspace.shared.open(blueBubblesURL)
+    }
+
+    func copyDotInstructions() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(
+            "Use https://github.com/cpheinrich/dot-imessage/blob/main/skill/SKILL.md " +
+            "on your cloud computer to read and send my iMessages through BlueBubbles. " +
+            "Keep local computer access off. Ask me to enter the BlueBubbles server URL and " +
+            "password into the cloud CLI privately; do not ask me to paste the password in chat.",
+            forType: .string
+        )
+        status = "Copied instructions for Dot."
     }
 
     func confirmedSelfTest() {
@@ -81,7 +85,7 @@ final class SetupModel: ObservableObject {
             guard let self else { return }
             self.busy = false
             if code == 0 {
-                self.status = "BlueBubbles verified. Local command and Dot skill installed."
+                self.status = "BlueBubbles verified. Local setup command installed."
                 self.step = 1
                 self.showBlueBubbles()
             } else {
@@ -179,7 +183,7 @@ struct SetupView: View {
                     stepLabel(0, "Install")
                     stepLabel(1, "BlueBubbles")
                     stepLabel(2, "Send a self-test")
-                    stepLabel(3, "Finish")
+                    stepLabel(3, "Connect Dot")
                 }
                 .frame(width: 165, alignment: .leading)
                 Divider()
@@ -258,9 +262,9 @@ struct SetupView: View {
     @ViewBuilder private var content: some View {
         switch model.step {
         case 0:
-            Text("Install the verified BlueBubbles app and Dot's local send command.")
+            Text("Install the verified BlueBubbles app and local setup command.")
                 .font(.title3)
-            Text("This downloads the pinned BlueBubbles release from its official GitHub page, verifies its signature, and installs the local skill. The app will not send messages during installation.")
+            Text("This downloads the pinned BlueBubbles release from its official GitHub page and verifies its signature. The app will not send messages during installation.")
         case 1:
             Text("Finish setup in BlueBubbles")
                 .font(.title3)
@@ -274,12 +278,8 @@ struct SetupView: View {
                 Button("Open Full Disk Access") { model.openFullDiskAccess() }
                 Button("Show BlueBubbles in Finder") { model.revealBlueBubbles() }
             }
-            Text("In BlueBubbles, choose LAN URL and keep its default port. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
+            Text("In BlueBubbles, choose Cloudflare (macOS 15+) and keep its default port. Set a unique server password and click Save password before continuing. Skip Firebase and Private API. Cloudflare makes the password-protected server reachable over HTTPS.")
                 .foregroundStyle(.secondary)
-            HStack {
-                Button("Open Messages") { model.openMessages() }
-                Button("Open Automation settings") { model.openAutomation() }
-            }
         case 2:
             Text("Verify an iMessage to yourself")
                 .font(.title3)
@@ -290,11 +290,16 @@ struct SetupView: View {
                 Text(model.testResult).textSelection(.enabled)
             }
         default:
-            Text("BlueBubbles is ready")
+            Text("Connect Dot without Mac access")
                 .font(.title3)
-            Text("This preview uses a local Dot skill. To send from Dot, you would have to allow Dot access to this Mac, including its files. BlueBubbles alone does not connect Dot.")
-            Text("You can leave Dot's computer access off. A separate, narrower remote integration is needed for Dot to send without it. Keep BlueBubbles and your signed-in Mac session running.")
+            Text("Copy the HTTPS server URL from BlueBubbles. Keep BlueBubbles and this signed-in Mac running.")
+            Text("Dot can use the repo's remote CLI on its cloud computer to read and send iMessages. Enter the URL and BlueBubbles password privately in that computer, then run its connection check. Do not paste the password into chat.")
+            Text("This gives Dot access to the BlueBubbles API and your message history, but not to your Mac's files. The Cloudflare URL may change when BlueBubbles restarts.")
                 .foregroundStyle(.secondary)
+            HStack {
+                Button("Open BlueBubbles") { model.showBlueBubbles() }
+                Button("Copy instructions for Dot") { model.copyDotInstructions() }
+            }
         }
     }
 }
