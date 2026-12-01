@@ -42,6 +42,13 @@ final class SetupModel: ObservableObject {
         openSettings("Privacy_AllFiles")
     }
 
+    func revealBlueBubbles() {
+        if !NSWorkspace.shared.selectFile("/Applications/BlueBubbles.app",
+                                           inFileViewerRootedAtPath: "/Applications") {
+            status = "Could not reveal BlueBubbles. Find it in /Applications."
+        }
+    }
+
     func openAutomation() {
         openSettings("Privacy_Automation")
     }
@@ -186,6 +193,28 @@ final class SetupModel: ObservableObject {
     }
 }
 
+struct FullDiskAccessDiagram: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: "/Applications/BlueBubbles.app"))
+                .resizable()
+                .frame(width: 32, height: 32)
+            Text("BlueBubbles")
+                .font(.headline)
+            Spacer()
+            ZStack(alignment: .trailing) {
+                Capsule().fill(Color.gray.opacity(0.55)).frame(width: 43, height: 25)
+                Circle().fill(Color.white).frame(width: 19, height: 19).padding(3)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Example: BlueBubbles with Full Disk Access switch on.")
+    }
+}
+
 struct SetupView: View {
     @ObservedObject var model: SetupModel
 
@@ -267,8 +296,15 @@ struct SetupView: View {
         case 2:
             Text("Allow BlueBubbles to read Messages")
                 .font(.title3)
-            Text("macOS protects the Messages database. In Full Disk Access, add /Applications/BlueBubbles.app and turn it on. This permission is broad: BlueBubbles can also read other protected files, including Mail and Safari data. It is required for this bridge.")
-            Button("Open Full Disk Access") { model.openFullDiskAccess() }
+            Text("macOS protects the Messages database. In Full Disk Access, click Add, choose /Applications/BlueBubbles.app, turn its switch on, and approve with Touch ID or your password. This permission is broad: BlueBubbles can also read other protected files, including Mail and Safari data.")
+            Text("The BlueBubbles row should look like this:")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            FullDiskAccessDiagram()
+            HStack {
+                Button("Open Full Disk Access") { model.openFullDiskAccess() }
+                Button("Show BlueBubbles in Finder") { model.revealBlueBubbles() }
+            }
             Button("I enabled BlueBubbles — Continue") { model.step = 3 }
         case 3:
             Text("Start the guarded local bridge")
