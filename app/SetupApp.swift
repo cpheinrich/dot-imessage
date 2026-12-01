@@ -209,6 +209,7 @@ struct FullDiskAccessDiagram: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(width: 340)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 9))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Example: BlueBubbles with Full Disk Access switch on.")
