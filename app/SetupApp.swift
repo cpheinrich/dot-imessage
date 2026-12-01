@@ -237,7 +237,7 @@ struct SetupView: View {
                 Button("Open Full Disk Access") { model.openFullDiskAccess() }
                 Button("Show BlueBubbles in Finder") { model.revealBlueBubbles() }
             }
-            Text("In BlueBubbles, choose LAN URL and port 1234. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
+            Text("In BlueBubbles, choose LAN URL and keep its default port. Set a unique password and click its small Save password button. Firebase and Private API are optional. LAN URL can make the server reachable on your local network.")
                 .foregroundStyle(.secondary)
             HStack {
                 Button("Check connection — Continue") { model.doctor(advance: true) }

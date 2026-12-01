@@ -24,7 +24,7 @@ cd dot-imessage
 - **Full Disk Access for BlueBubbles:** macOS protects the Messages database. This broad permission also lets BlueBubbles read other protected files, including Mail and Safari data. The app opens Privacy & Security → Full Disk Access and asks you to add `/Applications/BlueBubbles.app` and turn it on.
 - **Automation → Messages:** Allow BlueBubbles to control Messages when macOS asks. The app provides a button to open this Settings pane again.
 
-In BlueBubbles, use **LAN URL**, port **1234**, and a unique server password. Click the small **Save password** button beside the field before continuing. Skip optional Firebase and Private API setup. The LAN URL can make BlueBubbles reachable from other devices on your local network; the server password protects it. Dot iMessage connects through `127.0.0.1` on this Mac and exposes a send command, not message history.
+In BlueBubbles, use **LAN URL** and a unique server password. Click the small **Save password** button beside the field before continuing. Skip optional Firebase and Private API setup. The LAN URL can make BlueBubbles reachable from other devices on your local network; the server password protects it. Dot iMessage connects through `127.0.0.1` on this Mac using BlueBubbles's configured port and exposes a send command, not message history.
 
 The self-test sends one iMessage to the number you enter. Confirm its reference in Messages: API acceptance alone is not proof of delivery. A timeout is ambiguous, so do not retry automatically. If the message arrived despite a timeout, you can confirm it and continue.
 

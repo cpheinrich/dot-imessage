@@ -12,7 +12,6 @@ import urllib.parse
 import urllib.request
 import uuid
 
-BASE = "http://127.0.0.1:1234/api/v1"
 HOME = Path.home()
 CONFIG = HOME / "Library/Application Support/bluebubbles-server/config.db"
 BLUEBUBBLES = {
@@ -35,9 +34,20 @@ def validate(number, body):
     return "iMessage;-;" + number
 
 
-def password():
+def server_credentials():
+    with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
+        cfg = dict(db.execute(
+            "SELECT name,value FROM config WHERE name IN "
+            "('password','socket_port','tutorial_is_done')"
+        ))
+    try:
+        port = int(cfg.get("socket_port", ""))
+    except (ValueError, TypeError):
+        raise ValueError("Choose a valid BlueBubbles server port.") from None
+    if not 1 <= port <= 65535 or cfg.get("tutorial_is_done") != "1" or not cfg.get("password"):
+        raise ValueError("Finish BlueBubbles setup and save its server password.")
     listener = subprocess.run(
-        ["/usr/sbin/lsof", "-tiTCP:1234", "-sTCP:LISTEN"],
+        ["/usr/sbin/lsof", f"-tiTCP:{port}", "-sTCP:LISTEN"],
         capture_output=True, text=True, check=False,
     )
     pids = set(listener.stdout.split())
@@ -48,21 +58,12 @@ def password():
         capture_output=True, text=True, check=False,
     )
     if process.stdout.strip() not in BLUEBUBBLES:
-        raise ValueError("Port 1234 is not served by the installed BlueBubbles app.")
-    with sqlite3.connect(CONFIG.as_uri() + "?mode=ro", uri=True) as db:
-        cfg = dict(db.execute(
-            "SELECT name,value FROM config WHERE name IN "
-            "('password','socket_port','tutorial_is_done')"
-        ))
-    if any(cfg.get(k) != v for k, v in {
-        "socket_port": "1234", "tutorial_is_done": "1"
-    }.items()) or not cfg.get("password"):
-        raise ValueError("Finish BlueBubbles setup on port 1234 and save its server password.")
-    return cfg["password"]
+        raise ValueError("The configured port is not served by the installed BlueBubbles app.")
+    return cfg["password"], port
 
 
-def request(path, key, payload=None):
-    url = BASE + path + "?" + urllib.parse.urlencode({"guid": key})
+def request(path, key, port, payload=None):
+    url = f"http://127.0.0.1:{port}/api/v1" + path + "?" + urllib.parse.urlencode({"guid": key})
     data = None if payload is None else json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
@@ -97,8 +98,8 @@ def main():
             else:
                 text = sys.stdin.read(4001)
             guid = validate(number, text)
-        key = password()
-        request("/ping", key)
+        key, port = server_credentials()
+        request("/ping", key, port)
     except (ValueError, OSError, sqlite3.Error) as e:
         # Never print URL or response data, which could expose credentials.
         print(str(e) if isinstance(e, ValueError) else
@@ -110,7 +111,7 @@ def main():
 
     # Exactly one POST. A timeout or API error can still produce an outgoing message.
     try:
-        request("/message/text", key, {
+        request("/message/text", key, port, {
             "chatGuid": guid, "message": text, "tempGuid": "temp-" + str(uuid.uuid4()),
             "method": "apple-script",
         })
