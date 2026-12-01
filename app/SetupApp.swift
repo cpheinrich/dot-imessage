@@ -234,7 +234,7 @@ struct SetupView: View {
         case 3:
             Text("Finish setup in BlueBubbles")
                 .font(.title3)
-            Text("Open BlueBubbles and complete its wizard. Select LAN URL and port 1234. Set a unique password of at least 20 characters. Skip optional Firebase and Private API setup. Allow Messages Automation when macOS asks.")
+            Text("Open BlueBubbles and complete its wizard. Select LAN URL and port 1234. Set a unique password of at least 20 characters, then click the small Save password button beside the field. Next stays disabled until you save it. Skip optional Firebase and Private API setup. Allow Messages Automation when macOS asks.")
             Text("LAN URL can make the server reachable to other devices on your local network; its password protects access.")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 10) {
